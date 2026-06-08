@@ -1,0 +1,2044 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Fingerprint Scanner</title>
+<style>
+:root {
+  --bg:#0a0c12;--surface:#13161f;--card:#1a1e2b;
+  --accent:#4f8ef7;--accent2:#7c5cfc;
+  --green:#22d87a;--orange:#ff8c42;--red:#ff4d6d;--yellow:#f5c842;
+  --text:#e8ecf4;--muted:#6b7394;--border:#252a3a;--radius:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow-x:hidden}
+
+/* Header */
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.logo{font-size:17px;font-weight:700}.logo span{color:var(--accent)}
+
+/* Tabs */
+.tabs{display:flex;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:53px;z-index:99;overflow-x:auto}
+.tab-btn{flex:0 0 auto;padding:12px 14px;font-size:12px;font-weight:600;background:none;border:none;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;white-space:nowrap}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* Pages */
+.page{display:none;padding:16px;max-width:500px;margin:0 auto}
+.page.active{display:block}
+
+/* Cards */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.card-title{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px}
+
+/* Finger selector */
+.finger-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.finger-btn{padding:8px 2px;font-size:10px;text-align:center;cursor:pointer;border-radius:10px;border:1.5px solid var(--border);background:var(--surface);color:var(--muted);transition:all .15s}
+.finger-btn .icon{font-size:22px;display:block;margin-bottom:3px}
+.finger-btn.selected{border-color:var(--accent);background:rgba(79,142,247,.12);color:var(--accent)}
+.finger-btn.saved{border-color:var(--green)}
+
+/* Camera */
+.camera-wrap{position:relative;width:100%;aspect-ratio:3/4;background:#000;border-radius:var(--radius);overflow:hidden;border:1.5px solid var(--border)}
+#videoEl{width:100%;height:100%;object-fit:cover;display:block}
+.guide-overlay{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center}
+.guide-oval{width:42%;height:62%;border:2.5px dashed rgba(79,142,247,.75);border-radius:50%;box-shadow:0 0 0 2000px rgba(0,0,0,.35);transition:border-color .3s,box-shadow .3s}
+.guide-oval.good{border-color:rgba(34,216,122,.9);box-shadow:0 0 0 2000px rgba(0,0,0,.25),0 0 24px 4px rgba(34,216,122,.35)}
+.guide-hint{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-size:13px;font-weight:600;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.quality-bar-wrap{position:absolute;top:12px;left:14px;right:60px}
+.quality-label{font-size:11px;font-weight:600;color:rgba(255,255,255,.8);margin-bottom:4px}
+.quality-track{height:5px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden}
+.quality-fill{height:100%;width:0%;border-radius:3px;background:var(--red);transition:width .2s,background .2s}
+.torch-btn{position:absolute;top:12px;right:14px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.2);border-radius:50%;width:38px;height:38px;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer;transition:background .2s}
+.torch-btn.on{background:rgba(255,220,80,.25);border-color:rgba(255,220,80,.6)}
+
+/* Burst */
+.burst-wrap{display:none;margin-top:10px}
+.burst-wrap.visible{display:block}
+.burst-dots{display:flex;gap:5px;justify-content:center}
+.burst-dot{width:10px;height:10px;border-radius:50%;background:var(--border);transition:background .15s}
+.burst-dot.filled{background:var(--accent)}
+.burst-dot.best{background:var(--green);transform:scale(1.3)}
+.burst-label{text-align:center;font-size:12px;color:var(--muted);margin-top:6px}
+
+/* Buttons */
+.btn{display:block;width:100%;padding:14px;border-radius:12px;font-size:15px;font-weight:700;border:none;cursor:pointer;transition:transform .1s,opacity .2s;text-align:center}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.4;pointer-events:none}
+.btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+.btn-success{background:linear-gradient(135deg,#1db863,var(--green));color:#fff}
+.btn-outline{background:none;border:1.5px solid var(--border);color:var(--text)}
+.btn-verify{background:linear-gradient(135deg,#5c3afc,var(--accent2));color:#fff}
+.btn-sm{padding:9px 14px;font-size:13px;width:auto;border-radius:9px}
+
+/* Instructions */
+.steps{list-style:none}
+.steps li{display:flex;gap:10px;align-items:flex-start;margin-bottom:10px;font-size:13px;line-height:1.5;color:var(--muted)}
+.steps li .step-num{min-width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+
+/* Stages grid */
+.stages-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stage-item{}
+.stage-label{font-size:10px;font-weight:700;text-transform:uppercase;color:var(--muted);margin-bottom:5px;letter-spacing:.8px}
+.stage-img{width:100%;border-radius:10px;border:1px solid var(--border);display:block;background:#000}
+.stage-item.full{grid-column:1/-1}
+.stage-item.full .stage-img{border:2px solid var(--accent)}
+
+/* Quality banner */
+.quality-banner{border-radius:12px;padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px}
+.quality-banner.valid  {background:rgba(34,197,94,.10);border:1px solid rgba(34,197,94,.35)}
+.quality-banner.warning{background:rgba(251,146,60,.10);border:1px solid rgba(251,146,60,.35)}
+.quality-banner.invalid{background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.40)}
+.qb-icon{font-size:28px;flex-shrink:0}
+.qb-right{flex:1;min-width:0}
+.qb-title{font-size:13px;font-weight:700;margin-bottom:6px}
+.quality-banner.valid   .qb-title{color:var(--green)}
+.quality-banner.warning .qb-title{color:var(--orange)}
+.quality-banner.invalid .qb-title{color:var(--red)}
+.qb-reason{font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:8px}
+.qb-bar-wrap{display:flex;align-items:center;gap:8px}
+.qb-bar-track{flex:1;height:6px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
+.qb-bar-fill{height:100%;border-radius:3px;transition:width .4s ease}
+.quality-banner.valid   .qb-bar-fill{background:var(--green)}
+.quality-banner.warning .qb-bar-fill{background:var(--orange)}
+.quality-banner.invalid .qb-bar-fill{background:var(--red)}
+.qb-score{font-size:12px;font-weight:700;width:38px;text-align:right;flex-shrink:0}
+.quality-banner.valid   .qb-score{color:var(--green)}
+.quality-banner.warning .qb-score{color:var(--orange)}
+.quality-banner.invalid .qb-score{color:var(--red)}
+.qb-checks{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+.qb-check{font-size:10px;color:var(--muted);background:rgba(255,255,255,.05);border-radius:6px;padding:2px 7px}
+
+/* Stats */
+.stats-row{display:flex;gap:10px}
+.stat-box{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 10px;text-align:center}
+.stat-val{font-size:26px;font-weight:800}
+.stat-key{font-size:10px;color:var(--muted);margin-top:2px;text-transform:uppercase;letter-spacing:.7px}
+.stat-end{color:var(--green)}.stat-bif{color:var(--orange)}.stat-tot{color:var(--accent)}
+
+/* ─── Mask Editor Modal ─── */
+#maskModal{position:fixed;inset:0;z-index:1000;display:none;flex-direction:column;background:#0d0f14}
+#maskModal.open{display:flex}
+.mask-header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+.mask-header h3{flex:1;font-size:15px;font-weight:700;margin:0}
+.mask-toolbar{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--border);flex-wrap:wrap;flex-shrink:0}
+.mask-tool-btn{padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:12px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+.mask-tool-btn.active-include{background:rgba(34,197,94,.25);border-color:var(--green);color:var(--green)}
+.mask-tool-btn.active-exclude{background:rgba(239,68,68,.25);border-color:var(--red);color:var(--red)}
+.mask-tool-btn:active{transform:scale(.96)}
+.brush-size-wrap{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+.brush-size-wrap input{width:80px;accent-color:var(--accent)}
+.mask-canvas-wrap{flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000;position:relative;touch-action:none}
+#maskCanvas{display:block;cursor:crosshair;max-width:100%;max-height:100%}
+.mask-footer{display:flex;gap:10px;padding:12px 16px;background:var(--surface);border-top:1px solid var(--border);flex-shrink:0}
+.mask-hint{font-size:11px;color:var(--muted);text-align:center;padding:4px 0;flex:1;line-height:1.4}
+
+/* ─── Minutiae Legend (NEW) ─── */
+.legend-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px}
+.legend-title{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px}
+.legend-row{display:flex;align-items:flex-start;gap:12px;margin-bottom:10px}
+.legend-dot{width:14px;height:14px;border-radius:50%;flex-shrink:0;margin-top:2px}
+.legend-dot.end{background:var(--green)}
+.legend-dot.bif{background:var(--orange)}
+.legend-text{font-size:13px;color:var(--muted);line-height:1.5}
+.legend-text strong{color:var(--text)}
+
+/* ─── Match Gauge (NEW) ─── */
+.match-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.gauge-wrap{display:flex;flex-direction:column;align-items:center;padding:10px 0 4px}
+.gauge-svg{width:200px;height:110px}
+.gauge-score{font-size:36px;font-weight:800;text-align:center;margin-top:4px}
+.gauge-verdict{font-size:13px;font-weight:600;text-align:center;margin-top:4px}
+.gauge-confidence{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-top:6px}
+.conf-high{background:rgba(34,216,122,.15);color:var(--green);border:1px solid rgba(34,216,122,.3)}
+.conf-medium{background:rgba(245,200,66,.12);color:var(--yellow);border:1px solid rgba(245,200,66,.3)}
+.conf-low{background:rgba(255,140,66,.12);color:var(--orange);border:1px solid rgba(255,140,66,.3)}
+.conf-none{background:rgba(255,77,109,.12);color:var(--red);border:1px solid rgba(255,77,109,.3)}
+
+.match-breakdown{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.match-row{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.match-row-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin-bottom:4px}
+.match-bar-track{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-bottom:4px}
+.match-bar-fill{height:100%;border-radius:3px;transition:width .5s ease}
+.match-bar-fill.end-fill{background:var(--green)}
+.match-bar-fill.bif-fill{background:var(--orange)}
+.match-count{font-size:12px;color:var(--text);font-weight:600}
+
+/* Multi-scan info box */
+.info-box{background:rgba(79,142,247,.08);border:1px solid rgba(79,142,247,.25);border-radius:10px;padding:12px;margin-bottom:12px;font-size:13px;color:var(--muted);line-height:1.6}
+.info-box strong{color:var(--accent)}
+
+/* Gallery */
+.gallery-empty{text-align:center;padding:40px 20px;color:var(--muted);font-size:14px}
+.finger-summary{display:flex;align-items:center;gap:12px;padding:12px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:10px;cursor:pointer}
+.finger-summary:active{background:var(--surface)}
+.finger-summary .fs-thumb{width:54px;height:54px;border-radius:8px;object-fit:cover;background:var(--surface);border:1px solid var(--border)}
+.finger-summary .fs-info{flex:1}
+.finger-summary .fs-name{font-size:14px;font-weight:700;text-transform:capitalize}
+.finger-summary .fs-meta{font-size:12px;color:var(--muted);margin-top:2px}
+.finger-summary .fs-arrow{color:var(--muted);font-size:18px}
+
+/* Verify tab */
+.verify-rank{margin-top:10px}
+.rank-item{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--card);border:1px solid var(--border);border-radius:10px;margin-bottom:8px}
+.rank-score{font-size:22px;font-weight:800;min-width:54px;text-align:center}
+.rank-info{flex:1}
+.rank-label{font-size:13px;font-weight:700;text-transform:capitalize}
+.rank-bar-track{height:5px;background:var(--border);border-radius:3px;overflow:hidden;margin-top:4px}
+.rank-bar-fill{height:100%;border-radius:3px}
+.rank-badge{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;padding:2px 8px;border-radius:20px}
+
+/* Modal */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;overflow-y:auto;padding:20px 16px}
+.modal-overlay.open{display:block}
+.modal-box{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);max-width:480px;margin:0 auto}
+.modal-header{padding:16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-title{font-size:16px;font-weight:700;text-transform:capitalize}
+.modal-close{background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer}
+.modal-body{padding:16px}
+
+/* Compare */
+.compare-side{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.compare-item img{width:100%;border-radius:10px;border:1px solid var(--border)}
+.compare-item .cmp-label{font-size:11px;color:var(--muted);text-align:center;margin-top:4px;text-transform:capitalize}
+
+/* Spinner */
+.spinner{display:none;flex-direction:column;align-items:center;justify-content:center;padding:30px;gap:14px}
+.spinner.visible{display:flex}
+.spin-ring{width:44px;height:44px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin-label{font-size:13px;color:var(--muted)}
+
+/* Toast */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--green);color:#000;font-size:13px;font-weight:700;padding:10px 20px;border-radius:50px;z-index:300;transition:transform .3s ease;white-space:nowrap}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast.error{background:var(--red);color:#fff}
+
+/* Utilities */
+.gap-8{margin-top:8px}.gap-12{margin-top:12px}.gap-16{margin-top:16px}
+.row{display:flex;gap:10px}.row .btn{flex:1}
+select{background:var(--surface);border:1px solid var(--border);color:var(--text);padding:9px;border-radius:9px;font-size:13px;flex:1}
+
+/* ── Session tab ── */
+.session-ready{text-align:center;padding:10px 0}
+.session-ready .big-icon{font-size:64px;margin-bottom:16px}
+.session-ready h2{font-size:20px;font-weight:800;margin-bottom:8px}
+.session-ready p{font-size:14px;color:var(--muted);line-height:1.7;margin-bottom:20px}
+
+/* Step header */
+.step-header{text-align:center;margin-bottom:16px}
+.step-counter{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+.step-finger-icon{font-size:52px;margin-bottom:6px}
+.step-finger-name{font-size:22px;font-weight:800;text-transform:capitalize;margin-bottom:4px}
+.step-hint{font-size:13px;color:var(--muted)}
+
+/* Progress bar */
+.session-progress{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-bottom:16px}
+.session-progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--green));border-radius:3px;transition:width .4s ease}
+
+/* Step states */
+.step-idle{display:block}
+.step-processing{display:none;text-align:center;padding:20px}
+.step-done{display:none;text-align:center;padding:16px}
+.step-done .done-icon{font-size:48px;margin-bottom:10px}
+.step-done .done-text{font-size:16px;font-weight:700;color:var(--green)}
+.step-done .done-sub{font-size:13px;color:var(--muted);margin-top:4px}
+
+/* Session camera (reuses main camera but shown here) */
+.session-cam-wrap{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:var(--radius);overflow:hidden;border:1.5px solid var(--border);margin-bottom:12px}
+#sesVideoEl{width:100%;height:100%;object-fit:cover;display:block}
+.ses-guide-overlay{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center}
+.ses-guide-oval{width:44%;height:66%;border:2.5px dashed rgba(79,142,247,.75);border-radius:50%;box-shadow:0 0 0 2000px rgba(0,0,0,.35);transition:all .3s}
+.ses-guide-oval.good{border-color:rgba(34,216,122,.9);box-shadow:0 0 0 2000px rgba(0,0,0,.25),0 0 24px 4px rgba(34,216,122,.35)}
+.ses-guide-hint{position:absolute;bottom:12px;left:0;right:0;text-align:center;font-size:13px;font-weight:600;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.9)}
+.ses-quality-wrap{position:absolute;top:12px;left:12px;right:58px}
+.ses-quality-track{height:5px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;margin-top:4px}
+.ses-quality-fill{height:100%;width:0%;border-radius:3px;background:var(--red);transition:width .2s,background .2s}
+.ses-torch-btn{position:absolute;top:10px;right:12px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.2);border-radius:50%;width:38px;height:38px;display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer}
+.ses-torch-btn.on{background:rgba(255,220,80,.25);border-color:rgba(255,220,80,.6)}
+
+/* Burst dots (session) */
+.ses-burst-wrap{display:none;margin-bottom:10px}
+.ses-burst-wrap.visible{display:flex;flex-direction:column;align-items:center;gap:6px}
+.ses-burst-dots{display:flex;gap:5px}
+.ses-burst-dot{width:9px;height:9px;border-radius:50%;background:var(--border);transition:background .15s}
+.ses-burst-dot.filled{background:var(--accent)}
+.ses-burst-dot.best{background:var(--green);transform:scale(1.3)}
+
+/* Checklist of completed fingers */
+.ses-checklist{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:14px}
+.ses-check-item{padding:6px 4px;text-align:center;font-size:10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--muted)}
+.ses-check-item .ci-icon{font-size:18px;display:block;margin-bottom:2px}
+.ses-check-item.done{border-color:var(--green);background:rgba(34,216,122,.08);color:var(--green)}
+.ses-check-item.active{border-color:var(--accent);background:rgba(79,142,247,.12);color:var(--accent)}
+
+/* ── Comparison matrix ── */
+.matrix-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.matrix-table{border-collapse:collapse;font-size:10px;min-width:100%}
+.matrix-table th{padding:6px 4px;font-weight:700;color:var(--muted);text-align:center;font-size:9px;white-space:nowrap}
+.matrix-table th.row-header{text-align:right;padding-right:8px;font-size:9px;white-space:nowrap;max-width:60px;overflow:hidden;text-overflow:ellipsis}
+.matrix-cell{width:36px;height:28px;text-align:center;border-radius:4px;font-size:10px;font-weight:700;cursor:default;vertical-align:middle}
+.cell-self{background:rgba(79,142,247,.15);color:var(--accent)}
+.cell-high{background:rgba(34,216,122,.25);color:#16a05a}
+.cell-medium{background:rgba(245,200,66,.2);color:#b8920a}
+.cell-low{background:rgba(255,140,66,.18);color:#c85a00}
+.cell-none{background:rgba(255,77,109,.15);color:#c4001f}
+.cell-empty{background:var(--surface);color:var(--border)}
+
+/* Matrix legend */
+.matrix-legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.ml-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+.ml-dot{width:10px;height:10px;border-radius:3px}
+
+/* ─── Pattern type badge ─── */
+.pattern-row{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
+.pattern-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
+.pattern-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;font-size:12px;font-weight:700;letter-spacing:.4px}
+.pat-whorl{background:rgba(124,92,252,.18);color:#b89fff;border:1px solid rgba(124,92,252,.4)}
+.pat-loop{background:rgba(79,142,247,.18);color:#8fbfff;border:1px solid rgba(79,142,247,.4)}
+.pat-arch{background:rgba(34,216,122,.14);color:#6ee7a0;border:1px solid rgba(34,216,122,.35)}
+.pat-tented{background:rgba(245,200,66,.14);color:#f5de80;border:1px solid rgba(245,200,66,.35)}
+.pat-unknown{background:rgba(107,115,148,.14);color:var(--muted);border:1px solid var(--border)}
+.pattern-detail{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+
+/* ─── Matching method breakdown ─── */
+.method-breakdown{margin-top:12px;border-top:1px solid var(--border);padding-top:12px}
+.method-title{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px}
+.method-row{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.method-name{font-size:11px;color:var(--muted);width:58px;flex-shrink:0}
+.method-bar-track{flex:1;height:5px;background:var(--border);border-radius:3px;overflow:hidden}
+.method-bar-fill{height:100%;border-radius:3px;transition:width .5s ease}
+.method-val{font-size:11px;font-weight:700;width:36px;text-align:right;flex-shrink:0}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Finger<span>Print</span> Scanner</div>
+  <div style="font-size:11px;color:var(--muted)">Burst · OpenCV</div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active"  onclick="switchTab('capture')">📷 Capture</button>
+  <button class="tab-btn"         onclick="switchTab('result')">🔬 Result</button>
+  <button class="tab-btn"         onclick="switchTab('session')">🖐 Session</button>
+  <button class="tab-btn"         onclick="switchTab('verify')">🔎 Verify</button>
+  <button class="tab-btn"         onclick="switchTab('gallery')">🗂 Library</button>
+</div>
+
+<!-- ══════════════════════════════════
+     TAB 1 — CAPTURE
+══════════════════════════════════ -->
+<div class="page active" id="tab-capture">
+
+  <div class="card">
+    <div class="card-title">Select Finger</div>
+    <div class="finger-grid" id="fingerGrid"></div>
+  </div>
+
+  <!-- Mode toggle -->
+  <div class="card">
+    <div class="card-title">📷 Capture Mode</div>
+    <div class="row">
+      <button class="btn btn-outline btn-sm" id="modeStd"   onclick="setMode('standard')" style="border-color:var(--accent);color:var(--accent)">Standard</button>
+      <button class="btn btn-outline btn-sm" id="modeMacro" onclick="setMode('macro')">🔬 Macro Stitch</button>
+    </div>
+    <!-- Mode description -->
+    <div id="modeDescStd" style="margin-top:10px;font-size:12px;color:var(--muted);line-height:1.6">
+      Press the flat pad of your finger directly against the camera lens. Torch on for best contrast.
+    </div>
+    <div id="modeDescMacro" style="display:none;margin-top:10px;font-size:12px;color:var(--muted);line-height:1.6">
+      Hold phone <strong style="color:var(--text)">~2 cm above</strong> your fingertip. Move to a new section, tap the shutter each time. Capture up to <strong style="color:var(--text)">15 overlapping shots</strong> covering the whole finger — the server stitches them into one wide image.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title" id="cameraCardTitle">Camera Preview</div>
+
+    <!-- Camera view -->
+    <div class="camera-wrap">
+      <video id="videoEl" autoplay playsinline muted></video>
+
+      <!-- Standard guide oval -->
+      <div class="guide-overlay" id="stdGuide">
+        <div class="guide-oval" id="guideOval">
+          <div class="guide-hint" id="guideHint">Align fingertip</div>
+        </div>
+      </div>
+
+      <!-- Macro crosshair guide -->
+      <div class="guide-overlay" id="macroGuide" style="display:none;pointer-events:none">
+        <div style="width:60%;height:60%;border:2px solid rgba(34,216,122,.7);border-radius:8px;box-shadow:0 0 0 2000px rgba(0,0,0,.3);position:relative">
+          <!-- crosshair lines -->
+          <div style="position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(34,216,122,.4)"></div>
+          <div style="position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(34,216,122,.4)"></div>
+        </div>
+        <div style="position:absolute;bottom:90px;left:0;right:0;text-align:center;font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.9)">
+          Move to next section, then tap 📸
+        </div>
+      </div>
+
+      <!-- Shot counter badge (macro mode) -->
+      <div id="macroShotBadge" style="display:none;position:absolute;top:12px;left:14px;background:rgba(34,216,122,.9);color:#000;font-size:12px;font-weight:800;padding:4px 10px;border-radius:20px">
+        <span id="macroCountBadge">0</span>/15 shots
+      </div>
+
+      <!-- Quality bar (standard mode only) -->
+      <div class="quality-bar-wrap" id="qualityBarWrap">
+        <div class="quality-label">Sharpness</div>
+        <div class="quality-track"><div class="quality-fill" id="qualityFill"></div></div>
+      </div>
+
+      <!-- Torch -->
+      <button class="torch-btn" id="torchBtn" onclick="toggleTorch()">🔦</button>
+
+      <!-- ★ MACRO SHUTTER — overlaid on camera bottom centre -->
+      <button id="macroShutterBtn"
+        onclick="macroAddShot()"
+        style="display:none;position:absolute;bottom:16px;left:50%;transform:translateX(-50%);
+               width:68px;height:68px;border-radius:50%;
+               background:rgba(34,216,122,.15);border:3px solid var(--green);
+               display:none;align-items:center;justify-content:center;
+               font-size:26px;cursor:pointer;backdrop-filter:blur(4px);
+               box-shadow:0 0 0 6px rgba(34,216,122,.1)">
+        📸
+      </button>
+    </div>
+
+    <!-- Standard: burst dots + buttons -->
+    <div id="stdControls">
+      <div class="burst-wrap gap-8" id="burstWrap">
+        <div class="burst-dots" id="burstDots"></div>
+        <div class="burst-label" id="burstLabel">Capturing…</div>
+      </div>
+      <div class="gap-12 row">
+        <button class="btn btn-outline btn-sm" onclick="startCamera()">Start Camera</button>
+        <button class="btn btn-primary" id="captureBtn" onclick="startBurst()" disabled>⚡ Burst Capture</button>
+      </div>
+    </div>
+
+    <!-- Macro: thumbnails strip + stitch button -->
+    <div id="macroControls" style="display:none">
+      <!-- Scrollable thumbnail strip -->
+      <div id="macroShotList"
+           style="display:flex;gap:6px;overflow-x:auto;padding:10px 0 6px;-webkit-overflow-scrolling:touch;min-height:82px;align-items:center">
+        <div style="color:var(--muted);font-size:12px;padding:0 4px">No shots yet</div>
+      </div>
+      <div class="row gap-8">
+        <button class="btn btn-outline btn-sm" onclick="macroClear()" style="flex:0 0 auto;padding:9px 12px">↩ Clear</button>
+        <button class="btn btn-success" id="macroStitchBtn" onclick="macroStitch()" disabled>⚡ Stitch &amp; Process (<span id="macroCount">0</span>)</button>
+      </div>
+      <div style="margin-top:6px;font-size:11px;color:var(--muted);text-align:center">
+        Tap 📸 on the camera view after each repositioning
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     TAB 2 — RESULT
+══════════════════════════════════ -->
+<div class="page" id="tab-result">
+
+  <div id="resultEmpty" class="gallery-empty">
+    <div style="font-size:48px;margin-bottom:12px">🔬</div>
+    Capture a fingerprint first.
+  </div>
+
+  <div id="resultContent" style="display:none">
+
+    <!-- Minutiae legend -->
+    <div class="legend-box">
+      <div class="legend-title">What the dots mean</div>
+      <div class="legend-row">
+        <div class="legend-dot end"></div>
+        <div class="legend-text"><strong>Ridge Ending (green)</strong> — a ridge line simply stops here. Like a dead-end street. These are the most common minutiae.</div>
+      </div>
+      <div class="legend-row" style="margin-bottom:0">
+        <div class="legend-dot bif"></div>
+        <div class="legend-text"><strong>Bifurcation (orange)</strong> — a ridge splits into two. Like a fork in a road. Together with endings, these make your fingerprint unique.</div>
+      </div>
+    </div>
+
+    <!-- Quality banner -->
+    <div class="quality-banner" id="qualityBanner" style="display:none">
+      <div class="qb-icon" id="qbIcon">🔬</div>
+      <div class="qb-right">
+        <div class="qb-title" id="qbTitle">Scan Quality</div>
+        <div class="qb-reason" id="qbReason"></div>
+        <div class="qb-bar-wrap">
+          <div class="qb-bar-track"><div class="qb-bar-fill" id="qbFill" style="width:0%"></div></div>
+          <div class="qb-score" id="qbScore">–</div>
+        </div>
+        <div class="qb-checks" id="qbChecks"></div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="card">
+      <div class="card-title">Minutiae Count</div>
+      <div class="stats-row">
+        <div class="stat-box"><div class="stat-val stat-end" id="statEnd">–</div><div class="stat-key">Endings</div></div>
+        <div class="stat-box"><div class="stat-val stat-bif" id="statBif">–</div><div class="stat-key">Bifurcations</div></div>
+        <div class="stat-box"><div class="stat-val stat-tot" id="statTot">–</div><div class="stat-key">Total</div></div>
+      </div>
+      <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.6">
+        A typical human finger has <strong style="color:var(--text)">40–100 minutiae</strong>. More points = richer, more unique pattern. These exact features are used in forensic fingerprint matching.
+      </div>
+      <!-- Poincaré pattern type -->
+      <div class="pattern-row" id="patternRow" style="display:none">
+        <div>
+          <div class="pattern-label">Pattern Type</div>
+          <div class="pattern-detail" id="patternDetail"></div>
+        </div>
+        <span class="pattern-badge pat-unknown" id="patternBadge">–</span>
+      </div>
+    </div>
+
+    <!-- Enhancement stages -->
+    <div class="card">
+      <div class="card-title">Enhancement Stages</div>
+      <div class="stages-grid">
+        <div class="stage-item full" style="border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;background:#fff">
+          <div class="stage-label" style="color:#222;font-weight:700">🖨️ Classic Inked Print — your fingerprint as it appears on a fingerprint card</div>
+          <img class="stage-img" id="stgClassic" style="border-radius:6px;background:#fff">
+        </div>
+        <div class="stage-item full">
+          <div class="stage-label">✦ Final — CLAHE + Ridges + Minutiae Overlay</div>
+          <img class="stage-img" id="stgFinal">
+        </div>
+        <div class="stage-item">
+          <div class="stage-label">① Smart finger segmentation</div>
+          <img class="stage-img" id="stgRoi">
+        </div>
+        <div class="stage-item">
+          <div class="stage-label">② Grayscale</div>
+          <img class="stage-img" id="stgGray">
+        </div>
+        <div class="stage-item">
+          <div class="stage-label">③ CLAHE + ridge mask</div>
+          <img class="stage-img" id="stgClahe">
+        </div>
+        <div class="stage-item">
+          <div class="stage-label">④ Gabor ridge filter</div>
+          <img class="stage-img" id="stgGabor">
+        </div>
+        <div class="stage-item">
+          <div class="stage-label">⑤ Binarized</div>
+          <img class="stage-img" id="stgBinary">
+        </div>
+        <div class="stage-item">
+          <div class="stage-label">⑥ Skeleton (1 px)</div>
+          <img class="stage-img" id="stgSkeleton">
+        </div>
+        <div class="stage-item">
+          <div class="stage-label">⑦ Orientation + Poincaré singularities</div>
+          <img class="stage-img" id="stgOrient">
+        </div>
+        <div class="stage-item">
+          <div class="stage-label">⑧ Minutiae dots</div>
+          <img class="stage-img" id="stgMinutiae">
+        </div>
+      </div>
+    </div>
+
+    <button class="btn btn-success gap-12" id="saveBtn" onclick="saveScan()">💾 Save to Library</button>
+    <button class="btn btn-outline gap-8" id="editMaskBtn" style="display:none" onclick="openMaskEditor()">🎨 Edit Mask</button>
+    <button class="btn btn-outline gap-8" id="view3dBtn" style="display:none;background:linear-gradient(135deg,#0d1a2e,#13161f);border-color:#4f8ef7;color:#4f8ef7" onclick="open3DViewer()">🧊 View in 3D</button>
+    <button class="btn btn-outline gap-8" onclick="switchTab('capture')">📷 Capture Another</button>
+  </div>
+
+  <div class="spinner" id="resultSpinner">
+    <div class="spin-ring"></div>
+    <div class="spin-label" id="spinnerLabel">Running pipeline…</div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     TAB 3 — SESSION (10-finger guided)
+══════════════════════════════════ -->
+<div class="page" id="tab-session">
+
+  <!-- ── READY state ── -->
+  <div id="ses-ready">
+    <div class="card session-ready">
+      <div class="big-icon">🖐</div>
+      <h2>10-Finger Session</h2>
+      <p>Scans all 10 fingers one by one. For each finger you'll see the camera, press <strong>Capture</strong>, and it auto-saves before moving on. At the end you get a full comparison matrix.</p>
+      <button class="btn btn-danger btn-sm" style="width:auto;margin:0 auto 16px" onclick="clearScans()">🗑 Clear all existing scans first</button>
+      <button class="btn btn-primary" onclick="startSession()">▶ Start Session</button>
+    </div>
+  </div>
+
+  <!-- ── IN-PROGRESS state ── -->
+  <div id="ses-inprogress" style="display:none">
+
+    <!-- Progress bar -->
+    <div class="session-progress"><div class="session-progress-fill" id="sesProgressFill" style="width:0%"></div></div>
+
+    <!-- Checklist -->
+    <div class="ses-checklist" id="sesChecklist"></div>
+
+    <!-- Step header -->
+    <div class="step-header">
+      <div class="step-counter" id="sesCounter">Step 1 of 10</div>
+      <div class="step-finger-icon" id="sesFingerIcon">👍</div>
+      <div class="step-finger-name" id="sesFingerName">Right Thumb</div>
+      <div class="step-hint" id="sesHint">Switch to this finger, then press Capture</div>
+    </div>
+
+    <!-- Idle: camera + capture button -->
+    <div id="ses-step-idle">
+      <div class="session-cam-wrap">
+        <video id="sesVideoEl" autoplay playsinline muted></video>
+        <div class="ses-guide-overlay">
+          <div class="ses-guide-oval" id="sesGuideOval">
+            <div class="ses-guide-hint" id="sesGuideHint">Align fingertip</div>
+          </div>
+        </div>
+        <div class="ses-quality-wrap">
+          <div style="font-size:11px;font-weight:600;color:rgba(255,255,255,.8)">Sharpness</div>
+          <div class="ses-quality-track"><div class="ses-quality-fill" id="sesQualFill"></div></div>
+        </div>
+        <button class="ses-torch-btn" id="sesTorchBtn" onclick="toggleSesTorchBtn()">🔦</button>
+      </div>
+
+      <div class="ses-burst-wrap" id="sesBurstWrap">
+        <div class="ses-burst-dots" id="sesBurstDots"></div>
+        <div style="font-size:12px;color:var(--muted)" id="sesBurstLabel">Capturing…</div>
+      </div>
+
+      <button class="btn btn-primary" id="sesCaptureBtn" onclick="sesCapture()">⚡ Capture this finger</button>
+      <button class="btn btn-outline gap-8" style="font-size:13px;padding:10px" onclick="sesSkip()">Skip this finger →</button>
+    </div>
+
+    <!-- Processing state -->
+    <div id="ses-step-processing" style="display:none;text-align:center;padding:24px">
+      <div class="spin-ring" style="margin:0 auto 14px"></div>
+      <div style="font-size:14px;color:var(--muted)" id="sesProcessLabel">Processing…</div>
+    </div>
+
+    <!-- Done state (auto-advances) -->
+    <div id="ses-step-done" style="display:none;text-align:center;padding:20px">
+      <div style="font-size:48px;margin-bottom:10px">✅</div>
+      <div style="font-size:17px;font-weight:700;color:var(--green)" id="sesDoneText">Saved!</div>
+      <div style="font-size:13px;color:var(--muted);margin-top:4px" id="sesDoneSub">Moving to next finger…</div>
+      <button class="btn btn-primary gap-12" onclick="sesNext()">Next finger →</button>
+    </div>
+  </div>
+
+  <!-- ── COMPLETE state — matrix ── -->
+  <div id="ses-complete" style="display:none">
+    <div class="card" style="text-align:center;margin-bottom:14px">
+      <div style="font-size:48px;margin-bottom:10px">🎉</div>
+      <div style="font-size:20px;font-weight:800;margin-bottom:6px">Session Complete!</div>
+      <div style="font-size:13px;color:var(--muted)">All fingers scanned. Here's how they compare to each other.</div>
+    </div>
+
+    <!-- Legend -->
+    <div class="card">
+      <div class="card-title">How to read the matrix</div>
+      <div style="font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:10px">
+        Each cell shows the <strong style="color:var(--text)">% of minutiae that matched</strong> between two fingers. Same finger = high % (diagonal = 100%). Different fingers = low %. The colours tell you at a glance how similar any pair is.
+      </div>
+      <div class="matrix-legend">
+        <div class="ml-item"><div class="ml-dot" style="background:rgba(34,216,122,.4)"></div>65–100% High</div>
+        <div class="ml-item"><div class="ml-dot" style="background:rgba(245,200,66,.35)"></div>40–64% Medium</div>
+        <div class="ml-item"><div class="ml-dot" style="background:rgba(255,140,66,.35)"></div>20–39% Low</div>
+        <div class="ml-item"><div class="ml-dot" style="background:rgba(255,77,109,.3)"></div>0–19% None</div>
+        <div class="ml-item"><div class="ml-dot" style="background:rgba(79,142,247,.25)"></div>Self (diagonal)</div>
+      </div>
+    </div>
+
+    <!-- Matrix -->
+    <div class="card">
+      <div class="card-title">Similarity Matrix — all fingers</div>
+      <div class="matrix-wrap" id="matrixWrap">
+        <div class="gallery-empty"><div class="spin-ring" style="margin:0 auto"></div></div>
+      </div>
+    </div>
+
+    <div class="row gap-8">
+      <button class="btn btn-outline" onclick="resetSession()">↩ New Session</button>
+      <button class="btn btn-verify" onclick="switchTab('verify')">🔎 Verify Tab</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     TAB 4 — VERIFY / MATCH
+══════════════════════════════════ -->
+<div class="page" id="tab-verify">
+
+  <!-- Explain what verification means -->
+  <div class="info-box" style="margin-bottom:14px">
+    <strong>How matching works:</strong> Three algorithms run in parallel —
+    <strong>RANSAC</strong> (finds the best rotation+scale+translation alignment via 400 random seed pairs),
+    <strong>LSD</strong> (Local Structure Descriptor — rotation/scale-invariant neighbourhood matching), and
+    <strong>Spatial</strong> (direct pixel-distance fallback). The final score is a weighted blend, biased toward RANSAC when sufficient minutiae are present.
+  </div>
+
+  <!-- Compare two saved fingers -->
+  <div class="card">
+    <div class="card-title">Compare Two Saved Fingers</div>
+    <div class="row gap-8">
+      <select id="cmpA"></select>
+      <select id="cmpB"></select>
+    </div>
+    <button class="btn btn-verify gap-8" onclick="verifySaved()">🔎 Compare →</button>
+
+    <!-- Match gauge -->
+    <div id="matchResult" style="display:none;margin-top:16px">
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 200 110">
+          <path d="M20,100 A80,80 0 0,1 180,100" fill="none" stroke="#252a3a" stroke-width="14" stroke-linecap="round"/>
+          <path id="gaugePath" d="M20,100 A80,80 0 0,1 180,100" fill="none" stroke="var(--green)" stroke-width="14" stroke-linecap="round" stroke-dasharray="251" stroke-dashoffset="251"/>
+        </svg>
+        <div class="gauge-score" id="gaugeScore">0%</div>
+        <div class="gauge-verdict" id="gaugeVerdict">–</div>
+        <div class="gauge-confidence conf-none" id="gaugeConf">–</div>
+      </div>
+
+      <div class="match-breakdown">
+        <div class="match-row">
+          <div class="match-row-label">Endings matched</div>
+          <div class="match-bar-track"><div class="match-bar-fill end-fill" id="endBar" style="width:0%"></div></div>
+          <div class="match-count" id="endCount">–</div>
+        </div>
+        <div class="match-row">
+          <div class="match-row-label">Bifurcations matched</div>
+          <div class="match-bar-track"><div class="match-bar-fill bif-fill" id="bifBar" style="width:0%"></div></div>
+          <div class="match-count" id="bifCount">–</div>
+        </div>
+        <div class="match-row">
+          <div class="match-row-label">Total A</div>
+          <div class="match-count" id="totalA">–</div>
+        </div>
+        <div class="match-row">
+          <div class="match-row-label">Total B</div>
+          <div class="match-count" id="totalB">–</div>
+        </div>
+      </div>
+
+      <!-- Algorithm method breakdown -->
+      <div class="method-breakdown" id="methodBreakdown" style="display:none">
+        <div class="method-title">Algorithm breakdown</div>
+        <div class="method-row">
+          <div class="method-name">RANSAC</div>
+          <div class="method-bar-track"><div class="method-bar-fill" id="mBarRansac" style="width:0%;background:var(--accent)"></div></div>
+          <div class="method-val" id="mValRansac">–</div>
+        </div>
+        <div class="method-row">
+          <div class="method-name">LSD</div>
+          <div class="method-bar-track"><div class="method-bar-fill" id="mBarLsd" style="width:0%;background:var(--accent2)"></div></div>
+          <div class="method-val" id="mValLsd">–</div>
+        </div>
+        <div class="method-row">
+          <div class="method-name">Spatial</div>
+          <div class="method-bar-track"><div class="method-bar-fill" id="mBarSpatial" style="width:0%;background:var(--muted)"></div></div>
+          <div class="method-val" id="mValSpatial">–</div>
+        </div>
+      </div>
+
+      <!-- Visual comparison images -->
+      <div class="compare-side gap-12">
+        <div class="compare-item"><img id="cmpImgA"><div class="cmp-label" id="cmpLblA"></div></div>
+        <div class="compare-item"><img id="cmpImgB"><div class="cmp-label" id="cmpLblB"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live scan → match all saved -->
+  <div class="card">
+    <div class="card-title">Scan Live → Match Against All Saved</div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.6">
+      Capture a new burst right now and see which saved finger it most resembles — ranked by similarity.
+    </div>
+    <button class="btn btn-primary" id="liveVerifyBtn" onclick="startLiveVerify()">⚡ Capture + Match All</button>
+    <div id="liveVerifyResult" style="display:none;margin-top:14px">
+      <div class="card-title">Best Matches</div>
+      <div class="verify-rank" id="rankList"></div>
+    </div>
+    <div class="spinner" id="liveSpinner" style="padding:20px">
+      <div class="spin-ring"></div>
+      <div class="spin-label">Scanning and matching…</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     TAB 4 — LIBRARY
+══════════════════════════════════ -->
+<div class="page" id="tab-gallery">
+  <div id="galleryList"></div>
+</div>
+
+<!-- Detail modal -->
+<div class="modal-overlay" id="detailModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title" id="modalTitle">Detail</div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<canvas id="sharpCanvas" style="display:none"></canvas>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────────
+const FINGERS = [
+  {id:'right_thumb', label:'R Thumb',  icon:'👍'},
+  {id:'right_index', label:'R Index',  icon:'☝️'},
+  {id:'right_middle',label:'R Mid',    icon:'🖕'},
+  {id:'right_ring',  label:'R Ring',   icon:'💍'},
+  {id:'right_pinky', label:'R Pinky',  icon:'🤙'},
+  {id:'left_thumb',  label:'L Thumb',  icon:'👍'},
+  {id:'left_index',  label:'L Index',  icon:'☝️'},
+  {id:'left_middle', label:'L Mid',    icon:'🖕'},
+  {id:'left_ring',   label:'L Ring',   icon:'💍'},
+  {id:'left_pinky',  label:'L Pinky',  icon:'🤙'},
+];
+let selectedFinger = 'right_thumb';
+let stream = null, torchOn = false, qualityTimer = null;
+let burstFrames = [];
+let lastResult = null;
+const BURST_COUNT = 12, BURST_MS = 160;
+
+// ── Tab ───────────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  const idx = {capture:0,result:1,session:2,verify:3,gallery:4}[name];
+  document.querySelectorAll('.tab-btn')[idx].classList.add('active');
+  if (name==='gallery') loadGallery();
+  if (name==='verify')  initVerifySelects();
+  if (name==='session' && sesStream) { document.getElementById('sesVideoEl').srcObject = sesStream; }
+}
+
+// ── Finger grid ───────────────────────────────────────────────────────────────
+function buildFingerGrid() {
+  const grid = document.getElementById('fingerGrid');
+  FINGERS.forEach(f => {
+    const btn = document.createElement('button');
+    btn.className = 'finger-btn'+(f.id===selectedFinger?' selected':'');
+    btn.dataset.id = f.id;
+    btn.innerHTML = `<span class="icon">${f.icon}</span>${f.label}`;
+    btn.onclick = () => {
+      document.querySelectorAll('.finger-btn').forEach(b=>b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedFinger = f.id;
+    };
+    grid.appendChild(btn);
+  });
+}
+buildFingerGrid();
+
+// ── Camera ────────────────────────────────────────────────────────────────────
+async function startCamera() {
+  try {
+    if (stream) stream.getTracks().forEach(t=>t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},
+      audio:false
+    });
+    document.getElementById('videoEl').srcObject = stream;
+    document.getElementById('captureBtn').disabled = false;
+    startQualityMonitor();
+    toast('Camera ready! Enable torch 🔦');
+  } catch(e) { toast('Camera error: '+e.message, true); }
+}
+
+function startQualityMonitor() {
+  if (qualityTimer) clearInterval(qualityTimer);
+  const video=document.getElementById('videoEl');
+  const canvas=document.getElementById('sharpCanvas');
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const fill=document.getElementById('qualityFill');
+  const oval=document.getElementById('guideOval');
+  const hint=document.getElementById('guideHint');
+  qualityTimer = setInterval(()=>{
+    if (!stream||video.readyState<2) return;
+    canvas.width=160;canvas.height=120;
+    ctx.drawImage(video,0,0,160,120);
+    const data=ctx.getImageData(0,0,160,120).data;
+    const gray=[];
+    for(let i=0;i<data.length;i+=4) gray.push(data[i]*.299+data[i+1]*.587+data[i+2]*.114);
+    let lap=0,W=160;
+    for(let r=1;r<119;r++) for(let c=1;c<159;c++){
+      const i=r*W+c;
+      const v=Math.abs(4*gray[i]-gray[i-1]-gray[i+1]-gray[i-W]-gray[i+W]);
+      lap+=v*v;
+    }
+    const score=Math.min(1,lap/1e9),pct=Math.round(score*100);
+    fill.style.width=pct+'%';
+    fill.style.background=score<.3?'var(--red)':score<.6?'var(--orange)':'var(--green)';
+    oval.classList.toggle('good',score>.55);
+    hint.textContent=score>.55?'✓ Good — tap Burst':score<.2?'Press finger on lens':'Hold still…';
+  },300);
+}
+
+async function toggleTorch() {
+  if (!stream) return;
+  const track=stream.getVideoTracks()[0];
+  try {
+    torchOn=!torchOn;
+    await track.applyConstraints({advanced:[{torch:torchOn}]});
+    document.getElementById('torchBtn').classList.toggle('on',torchOn);
+    document.getElementById('torchBtn').textContent=torchOn?'🔆':'🔦';
+  } catch(e) { toast('Torch not supported',true); torchOn=false; }
+}
+
+// ── Burst ─────────────────────────────────────────────────────────────────────
+function startBurst() {
+  if (!stream){toast('Start camera first!',true);return;}
+  const video=document.getElementById('videoEl');
+  const canvas=document.getElementById('sharpCanvas');
+  const ctx=canvas.getContext('2d');
+  const wrap=document.getElementById('burstWrap');
+  const dotsEl=document.getElementById('burstDots');
+  const lbl=document.getElementById('burstLabel');
+  const capBtn=document.getElementById('captureBtn');
+  burstFrames=[];
+  wrap.classList.add('visible');
+  capBtn.disabled=true;
+  dotsEl.innerHTML='';
+  for(let i=0;i<BURST_COUNT;i++){
+    const d=document.createElement('div');d.className='burst-dot';d.id='bd'+i;dotsEl.appendChild(d);
+  }
+  lbl.textContent='Capturing burst…';
+  let captured=0;
+  const iv=setInterval(()=>{
+    canvas.width=video.videoWidth||640;canvas.height=video.videoHeight||480;
+    ctx.drawImage(video,0,0);
+    burstFrames.push(canvas.toDataURL('image/jpeg',.92));
+    document.getElementById('bd'+captured).classList.add('filled');
+    if(++captured>=BURST_COUNT){clearInterval(iv);lbl.textContent='Selecting sharpest frame…';selectBestAndProcess();}
+  },BURST_MS);
+}
+
+function computeSharpness(dataUrl){
+  return new Promise(resolve=>{
+    const img=new Image();
+    img.onload=()=>{
+      const c=document.createElement('canvas');c.width=160;c.height=120;
+      const ctx=c.getContext('2d');ctx.drawImage(img,0,0,160,120);
+      const d=ctx.getImageData(0,0,160,120).data;
+      const gray=[];
+      for(let i=0;i<d.length;i+=4) gray.push(d[i]*.299+d[i+1]*.587+d[i+2]*.114);
+      let lap=0,W=160;
+      for(let r=1;r<119;r++) for(let c=1;c<159;c++){
+        const i=r*W+c;const v=Math.abs(4*gray[i]-gray[i-1]-gray[i+1]-gray[i-W]-gray[i+W]);lap+=v*v;
+      }
+      resolve(lap);
+    };img.src=dataUrl;
+  });
+}
+
+async function selectBestAndProcess(){
+  const scores=await Promise.all(burstFrames.map(f=>computeSharpness(f)));
+  let bestIdx=0;scores.forEach((s,i)=>{if(s>scores[bestIdx])bestIdx=i;});
+  document.getElementById('bd'+bestIdx).classList.add('best');
+  document.getElementById('burstLabel').textContent=`Frame ${bestIdx+1} selected.`;
+  // Open pre-capture mask editor before sending to server
+  openPreCaptureMaskEditor(burstFrames[bestIdx]);
+}
+
+async function _runProcessing(bestFrame, userMaskB64) {
+  switchTab('result');
+  document.getElementById('resultEmpty').style.display='none';
+  document.getElementById('resultContent').style.display='none';
+  document.getElementById('qualityBanner').style.display='none';
+  document.getElementById('editMaskBtn').style.display='none';
+  const _sb=document.getElementById('saveBtn');_sb.disabled=false;_sb.style.opacity='';
+  showSpinner('Running OpenCV enhancement pipeline…');
+  try {
+    let data;
+    if (userMaskB64) {
+      // User drew a mask — use reprocess endpoint
+      const resp=await fetch('/api/reprocess',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({frame:bestFrame, mask:userMaskB64, label:selectedFinger})});
+      data=await resp.json();
+    } else {
+      // Auto mask — use standard process endpoint
+      const resp=await fetch('/api/process',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({frames:burstFrames,label:selectedFinger})});
+      data=await resp.json();
+    }
+    if(data.error) throw new Error(data.error);
+    data.bestFrame = bestFrame;
+    lastResult=data;
+    populateResult(data);
+    document.getElementById('editMaskBtn').style.display='inline-flex';
+    document.getElementById('burstWrap').classList.remove('visible');
+    document.getElementById('captureBtn').disabled=false;
+  } catch(e){
+    hideSpinner();toast('Processing failed: '+e.message,true);
+    document.getElementById('resultEmpty').style.display='block';
+    document.getElementById('captureBtn').disabled=false;
+  }
+}
+
+const SPIN_MSGS=['Converting to grayscale…','Applying CLAHE…','Running Gabor filter bank…','Masking elliptical ROI…','Binarizing ridges…','Skeletonizing…','Detecting minutiae…','Building orientation map…'];
+function showSpinner(msg){
+  const sp=document.getElementById('resultSpinner');
+  document.getElementById('spinnerLabel').textContent=msg||SPIN_MSGS[0];
+  sp.classList.add('visible');
+  let i=0;sp._iv=setInterval(()=>{i=(i+1)%SPIN_MSGS.length;document.getElementById('spinnerLabel').textContent=SPIN_MSGS[i];},900);
+}
+function hideSpinner(){
+  const sp=document.getElementById('resultSpinner');sp.classList.remove('visible');
+  if(sp._iv)clearInterval(sp._iv);
+}
+
+function populateResult(data){
+  hideSpinner();
+  const {stages,stats,quality}=data;
+  document.getElementById('statEnd').textContent=stats.endings;
+  document.getElementById('statBif').textContent=stats.bifurcations;
+  document.getElementById('statTot').textContent=stats.total_minutiae;
+
+  // ── Poincaré pattern type badge ──────────────────────────────────────
+  const pc = data.poincare;
+  if(pc && pc.type){
+    const patRow   = document.getElementById('patternRow');
+    const patBadge = document.getElementById('patternBadge');
+    const patDetail= document.getElementById('patternDetail');
+    const icons    = {'Whorl':'🌀','Loop':'〰️','Arch':'⌒','Tented Arch':'🏔️'};
+    const cls      = {'Whorl':'pat-whorl','Loop':'pat-loop','Arch':'pat-arch','Tented Arch':'pat-tented'};
+    const descs    = {
+      'Whorl':       'Circular ridges with 2 cores and 2 deltas',
+      'Loop':        'Ridges enter from one side, loop, and exit the same side',
+      'Arch':        'Ridges enter from one side and exit the other',
+      'Tented Arch': 'Like an arch but with a central ridge spike',
+    };
+    patBadge.textContent = (icons[pc.type]||'?')+' '+pc.type;
+    patBadge.className   = 'pattern-badge '+(cls[pc.type]||'pat-unknown');
+    patDetail.textContent= descs[pc.type]
+      +`  ·  ${pc.cores.length} core${pc.cores.length!==1?'s':''}, ${pc.deltas.length} delta${pc.deltas.length!==1?'s':''}`;
+    patRow.style.display = 'flex';
+  }
+  document.getElementById('stgClassic').src=stages.classic||'';
+  document.getElementById('stgFinal').src=stages.final;
+  document.getElementById('stgRoi').src=stages.roi;
+  document.getElementById('stgGray').src=stages.grayscale;
+  document.getElementById('stgClahe').src=stages.clahe;
+  document.getElementById('stgGabor').src=stages.gabor;
+  document.getElementById('stgBinary').src=stages.binary;
+  document.getElementById('stgSkeleton').src=stages.skeleton;
+  document.getElementById('stgOrient').src=stages.orientation;
+  document.getElementById('stgMinutiae').src=stages.minutiae;
+
+  // ── Quality banner ────────────────────────────────────────────────
+  if(quality){
+    const banner=document.getElementById('qualityBanner');
+    const score=quality.score;
+    let tier, icon, label;
+    if(score>=70){tier='valid';   icon='✅'; label='Good fingerprint';}
+    else if(score>=30){tier=score>=50?'warning':'warning'; icon='⚠️'; label='Weak scan';}
+    else{tier='invalid'; icon='❌'; label='Not a fingerprint';}
+
+    banner.className='quality-banner '+tier;
+    banner.style.display='flex';
+    document.getElementById('qbIcon').textContent=icon;
+    document.getElementById('qbTitle').textContent=label+' — Quality '+score+'%';
+    document.getElementById('qbReason').textContent=quality.reason;
+    document.getElementById('qbFill').style.width=score+'%';
+    document.getElementById('qbScore').textContent=score+'%';
+
+    // Sub-checks
+    const c=quality.checks||{};
+    const labels={'ridge_frequency':'Ridge pattern','orientation_certainty':'Orientation','minutiae_count':'Minutiae'};
+    document.getElementById('qbChecks').innerHTML=Object.entries(c).map(([k,v])=>
+      `<span class="qb-check">${labels[k]||k}: ${Math.round(v*100)}%</span>`
+    ).join('');
+
+    // Block save if not valid
+    const saveBtn=document.getElementById('saveBtn');
+    if(!quality.valid){
+      saveBtn.disabled=true;
+      saveBtn.title='Scan quality too low to save';
+      saveBtn.style.opacity='0.4';
+    } else {
+      saveBtn.disabled=false;
+      saveBtn.title='';
+      saveBtn.style.opacity='';
+    }
+  }
+
+  document.getElementById('resultContent').style.display='block';
+}
+
+function markSaved(label){
+  document.querySelectorAll('.finger-btn').forEach(b=>{if(b.dataset.id===label)b.classList.add('saved');});
+}
+
+// ── VERIFY tab ────────────────────────────────────────────────────────────────
+async function initVerifySelects(){
+  const data=await (await fetch('/api/fingerprints')).json();
+  const saved=Object.entries(data).filter(([,v])=>v.count>0);
+  ['cmpA','cmpB'].forEach(id=>{
+    const sel=document.getElementById(id);
+    sel.innerHTML=saved.map(([l])=>`<option value="${l}">${l.replace(/_/g,' ')}</option>`).join('');
+  });
+  if(saved.length>=2) document.getElementById('cmpB').selectedIndex=1;
+}
+
+async function verifySaved(){
+  const a=document.getElementById('cmpA').value;
+  const b=document.getElementById('cmpB').value;
+  if(!a||!b){toast('Pick two fingers',true);return;}
+
+  // Fetch match score
+  const [matchResp,cmpResp]=await Promise.all([
+    fetch(`/api/verify/${a}/${b}`),
+    fetch(`/api/compare/${a}/${b}`)
+  ]);
+  const match=await matchResp.json();
+  const cmp  =await cmpResp.json();
+  if(match.error){toast(match.error,true);return;}
+
+  showMatchResult(match, cmp);
+}
+
+function showMatchResult(match, cmp){
+  const score=match.score;
+  document.getElementById('matchResult').style.display='block';
+
+  // Gauge arc  (total arc = 251 ≈ π×80 half-circle)
+  const offset=251-(score/100)*251;
+  const path=document.getElementById('gaugePath');
+  path.style.strokeDashoffset=offset;
+  path.style.stroke=score>=65?'var(--green)':score>=40?'var(--yellow)':score>=20?'var(--orange)':'var(--red)';
+
+  document.getElementById('gaugeScore').textContent=score+'%';
+  document.getElementById('gaugeVerdict').textContent=match.verdict;
+  const confEl=document.getElementById('gaugeConf');
+  confEl.textContent=match.confidence.toUpperCase();
+  confEl.className='gauge-confidence conf-'+match.confidence;
+
+  // Breakdown bars
+  const endPct=match.ends_a?Math.round((match.end_matches/match.ends_a)*100):0;
+  const bifPct=match.bifs_a?Math.round((match.bif_matches/match.bifs_a)*100):0;
+  document.getElementById('endBar').style.width=endPct+'%';
+  document.getElementById('bifBar').style.width=bifPct+'%';
+  document.getElementById('endCount').textContent=`${match.end_matches} / ${Math.max(match.ends_a,match.ends_b)} matched`;
+  document.getElementById('bifCount').textContent=`${match.bif_matches} / ${Math.max(match.bifs_a,match.bifs_b)} matched`;
+  document.getElementById('totalA').textContent=`${match.total_a} minutiae`;
+  document.getElementById('totalB').textContent=`${match.total_b} minutiae`;
+
+  // ── Algorithm method breakdown ────────────────────────────────────────
+  if(match.methods){
+    const m = match.methods;
+    const setBar = (barId, valId, pct, color) => {
+      document.getElementById(barId).style.width = pct + '%';
+      document.getElementById(barId).style.background = color;
+      document.getElementById(valId).textContent = pct + '%';
+    };
+    const c = (p) => p>=55?'var(--green)':p>=35?'var(--yellow)':p>=18?'var(--orange)':'var(--red)';
+    setBar('mBarRansac',  'mValRansac',  m.ransac,  c(m.ransac));
+    setBar('mBarLsd',     'mValLsd',     m.lsd,     c(m.lsd));
+    setBar('mBarSpatial', 'mValSpatial', m.spatial, c(m.spatial));
+    document.getElementById('methodBreakdown').style.display = 'block';
+  }
+
+  // Images
+  if(cmp && cmp.image_a){document.getElementById('cmpImgA').src=cmp.image_a;}
+  if(cmp && cmp.image_b){document.getElementById('cmpImgB').src=cmp.image_b;}
+  if(match.label_a) document.getElementById('cmpLblA').textContent=match.label_a.replace(/_/g,' ');
+  if(match.label_b) document.getElementById('cmpLblB').textContent=match.label_b.replace(/_/g,' ');
+}
+
+// Live burst → match all saved
+async function startLiveVerify(){
+  if(!stream){toast('Start camera on Capture tab first!',true);return;}
+  if(burstFrames.length===0){toast('Capture a burst first on the Capture tab, or use Burst Capture here after starting camera',true);return;}
+  const btn=document.getElementById('liveVerifyBtn');
+  btn.disabled=true;
+  document.getElementById('liveSpinner').style.display='flex';
+  document.getElementById('liveVerifyResult').style.display='none';
+  try{
+    const resp=await fetch('/api/verify/live',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({frames:burstFrames})});
+    const data=await resp.json();
+    if(data.error)throw new Error(data.error);
+    renderRanking(data.matches);
+    document.getElementById('liveVerifyResult').style.display='block';
+  }catch(e){toast('Match failed: '+e.message,true);}
+  document.getElementById('liveSpinner').style.display='none';
+  btn.disabled=false;
+}
+
+function renderRanking(matches){
+  const list=document.getElementById('rankList');
+  if(!matches.length){list.innerHTML='<div class="gallery-empty">No saved fingerprints to compare against.</div>';return;}
+  list.innerHTML='';
+  matches.slice(0,5).forEach((m,i)=>{
+    const color=m.score>=65?'var(--green)':m.score>=40?'var(--yellow)':m.score>=20?'var(--orange)':'var(--red)';
+    const el=document.createElement('div');
+    el.className='rank-item';
+    el.innerHTML=`
+      <div class="rank-score" style="color:${color}">${m.score}%</div>
+      <div class="rank-info">
+        <div class="rank-label">${m.label.replace(/_/g,' ')}</div>
+        <div class="rank-bar-track"><div class="rank-bar-fill" style="width:${m.score}%;background:${color}"></div></div>
+        <div style="font-size:11px;color:var(--muted);margin-top:3px">${m.matched}/${Math.max(m.total_a,m.total_b)} matched · ${m.verdict}</div>
+        ${m.methods?`<div style="font-size:10px;color:var(--muted);margin-top:2px">RANSAC ${m.methods.ransac}% · LSD ${m.methods.lsd}% · Spatial ${m.methods.spatial}%</div>`:''}
+      </div>
+      <div class="rank-badge conf-${m.confidence}" style="padding:4px 8px;border-radius:20px;font-size:10px;font-weight:700">${m.confidence}</div>
+    `;
+    list.appendChild(el);
+  });
+}
+
+// ── Gallery ───────────────────────────────────────────────────────────────────
+async function loadGallery(){
+  const list=document.getElementById('galleryList');
+  list.innerHTML='<div class="gallery-empty"><div class="spin-ring" style="margin:0 auto"></div></div>';
+  const data=await(await fetch('/api/fingerprints')).json();
+  const saved=Object.entries(data).filter(([,v])=>v.count>0);
+  if(!saved.length){list.innerHTML='<div class="gallery-empty"><div style="font-size:48px;margin-bottom:12px">🗂</div>No fingerprints saved yet.</div>';return;}
+  list.innerHTML='';
+  saved.forEach(([label,info])=>{
+    const latest=info.scans[info.scans.length-1];
+    const f=FINGERS.find(f=>f.id===label)||{icon:'👁',label};
+    const el=document.createElement('div');el.className='finger-summary';
+    el.innerHTML=`
+      <img class="fs-thumb" src="/fingerprints/${label}/scan_${latest.id}_final.png" onerror="this.style.background='#1a1e2b'">
+      <div class="fs-info">
+        <div class="fs-name">${f.icon} ${label.replace(/_/g,' ')}</div>
+        <div class="fs-meta">${info.count} scan${info.count>1?'s':''} · ${latest.stats.total_minutiae} minutiae · ${new Date(latest.timestamp*1000).toLocaleDateString()}</div>
+      </div>
+      <div class="fs-arrow">›</div>`;
+    el.onclick=()=>openDetail(label,info);
+    list.appendChild(el);
+  });
+}
+
+async function openDetail(label,info){
+  const modal=document.getElementById('detailModal');
+  document.getElementById('modalTitle').textContent=label.replace(/_/g,' ');
+  document.getElementById('modalBody').innerHTML='<div class="gallery-empty"><div class="spin-ring" style="margin:0 auto"></div></div>';
+  modal.classList.add('open');
+  const latest=info.scans[info.scans.length-1];
+  const data=await(await fetch(`/api/fingerprints/${label}/${latest.id}/stages`)).json();
+  const s=data.stages;
+  document.getElementById('modalBody').innerHTML=`
+    <div class="stats-row">
+      <div class="stat-box"><div class="stat-val stat-end">${data.stats.endings}</div><div class="stat-key">Endings</div></div>
+      <div class="stat-box"><div class="stat-val stat-bif">${data.stats.bifurcations}</div><div class="stat-key">Bifurcations</div></div>
+      <div class="stat-box"><div class="stat-val stat-tot">${data.stats.total_minutiae}</div><div class="stat-key">Total</div></div>
+    </div>
+    <div class="gap-12 stages-grid">
+      <div class="stage-item full"><div class="stage-label">Final</div><img class="stage-img" src="${s.final}"></div>
+      <div class="stage-item"><div class="stage-label">ROI crop</div><img class="stage-img" src="${s.roi||s.grayscale}"></div>
+      <div class="stage-item"><div class="stage-label">Skeleton</div><img class="stage-img" src="${s.skeleton}"></div>
+      <div class="stage-item"><div class="stage-label">Minutiae</div><img class="stage-img" src="${s.minutiae}"></div>
+      <div class="stage-item"><div class="stage-label">Orientation</div><img class="stage-img" src="${s.orientation}"></div>
+    </div>
+    <div class="gap-12" style="font-size:11px;color:var(--muted);text-align:center">
+      ${info.count} scan${info.count>1?'s':''} saved · ${new Date(latest.timestamp*1000).toLocaleString()}
+    </div>`;
+}
+function closeModal(){document.getElementById('detailModal').classList.remove('open');}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+let _tt=null;
+function toast(msg,err=false){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.className='toast'+(err?' error':'')+' show';
+  if(_tt)clearTimeout(_tt);_tt=setTimeout(()=>el.classList.remove('show'),2800);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+window.addEventListener('load',()=>startCamera());
+
+// ═══════════════════════════════════════════════════════════
+//  SESSION — 10-finger guided flow
+// ═══════════════════════════════════════════════════════════
+let sesStream = null, sesTorchOn = false, sesQualTimer = null;
+let sesStep = 0, sesSkipped = [];
+const SES_FINGERS = FINGERS; // all 10
+
+// ── Clear all scans ──────────────────────────────────────────
+async function clearScans() {
+  if (!confirm('Delete ALL saved fingerprints? This cannot be undone.')) return;
+  const r = await fetch('/api/clear', {method:'POST'});
+  const d = await r.json();
+  if (d.ok) {
+    toast('All scans cleared ✓');
+    document.querySelectorAll('.finger-btn').forEach(b=>b.classList.remove('saved'));
+  } else toast('Clear failed',true);
+}
+
+// ── Start session ────────────────────────────────────────────
+async function startSession() {
+  sesStep = 0; sesSkipped = [];
+  document.getElementById('ses-ready').style.display = 'none';
+  document.getElementById('ses-complete').style.display = 'none';
+  document.getElementById('ses-inprogress').style.display = 'block';
+
+  // Build checklist
+  const cl = document.getElementById('sesChecklist');
+  cl.innerHTML = SES_FINGERS.map((f,i)=>
+    `<div class="ses-check-item" id="ci${i}"><span class="ci-icon">${f.icon}</span>${f.label}</div>`
+  ).join('');
+
+  // Start session camera (reuse existing stream or get new one)
+  if (stream) {
+    sesStream = stream;
+    document.getElementById('sesVideoEl').srcObject = sesStream;
+  } else {
+    await startSesCamera();
+  }
+  startSesQuality();
+  renderStep();
+}
+
+async function startSesCamera() {
+  try {
+    sesStream = await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false
+    });
+    document.getElementById('sesVideoEl').srcObject = sesStream;
+  } catch(e) { toast('Camera error: '+e.message, true); }
+}
+
+function startSesQuality() {
+  if (sesQualTimer) clearInterval(sesQualTimer);
+  const video = document.getElementById('sesVideoEl');
+  const canvas = document.getElementById('sharpCanvas');
+  const ctx = canvas.getContext('2d',{willReadFrequently:true});
+  sesQualTimer = setInterval(()=>{
+    if (!sesStream||video.readyState<2) return;
+    canvas.width=160;canvas.height=120;
+    ctx.drawImage(video,0,0,160,120);
+    const data=ctx.getImageData(0,0,160,120).data;
+    const gray=[];
+    for(let i=0;i<data.length;i+=4) gray.push(data[i]*.299+data[i+1]*.587+data[i+2]*.114);
+    let lap=0,W=160;
+    for(let r=1;r<119;r++) for(let c=1;c<159;c++){
+      const i=r*W+c,v=Math.abs(4*gray[i]-gray[i-1]-gray[i+1]-gray[i-W]-gray[i+W]);lap+=v*v;
+    }
+    const score=Math.min(1,lap/1e9),pct=Math.round(score*100);
+    const fill=document.getElementById('sesQualFill');
+    if(fill){fill.style.width=pct+'%';fill.style.background=score<.3?'var(--red)':score<.6?'var(--orange)':'var(--green)';}
+    const oval=document.getElementById('sesGuideOval');
+    const hint=document.getElementById('sesGuideHint');
+    if(oval&&hint){
+      oval.classList.toggle('good',score>.55);
+      hint.textContent=score>.55?'✓ Ready — tap Capture':score<.2?'Press finger on lens':'Hold still…';
+    }
+  },300);
+}
+
+async function toggleSesTorchBtn() {
+  const src = sesStream || stream;
+  if (!src) return;
+  const track = src.getVideoTracks()[0];
+  try {
+    sesTorchOn = !sesTorchOn;
+    await track.applyConstraints({advanced:[{torch:sesTorchOn}]});
+    const btn = document.getElementById('sesTorchBtn');
+    btn.classList.toggle('on', sesTorchOn);
+    btn.textContent = sesTorchOn ? '🔆' : '🔦';
+  } catch(e) { toast('Torch not supported',true); sesTorchOn=false; }
+}
+
+// ── Render current step ───────────────────────────────────────
+function renderStep() {
+  if (sesStep >= SES_FINGERS.length) { finishSession(); return; }
+  const f = SES_FINGERS[sesStep];
+  const pct = Math.round((sesStep / SES_FINGERS.length) * 100);
+
+  document.getElementById('sesProgressFill').style.width = pct + '%';
+  document.getElementById('sesCounter').textContent = `Step ${sesStep+1} of ${SES_FINGERS.length}`;
+  document.getElementById('sesFingerIcon').textContent = f.icon;
+  document.getElementById('sesFingerName').textContent = f.label.replace(/_/g,' ');
+  document.getElementById('sesHint').textContent = 'Switch to this finger, then tap Capture';
+
+  // Update checklist highlights
+  document.querySelectorAll('.ses-check-item').forEach((el,i)=>{
+    el.className = 'ses-check-item' + (i<sesStep?' done':i===sesStep?' active':'');
+  });
+
+  // Always re-enable the capture button when arriving at a new step
+  const capBtn = document.getElementById('sesCaptureBtn');
+  if (capBtn) capBtn.disabled = false;
+  const burstWrap = document.getElementById('sesBurstWrap');
+  if (burstWrap) burstWrap.classList.remove('visible');
+
+  showSesState('idle');
+}
+
+function showSesState(state) {
+  ['idle','processing','done'].forEach(s=>{
+    document.getElementById('ses-step-'+s).style.display = s===state?'block':'none';
+  });
+}
+
+// ── Capture button in session ─────────────────────────────────
+function sesCapture() {
+  const video = document.getElementById('sesVideoEl');
+  const src   = sesStream || stream;
+  if (!src) { toast('No camera!',true); return; }
+
+  const dotsEl   = document.getElementById('sesBurstDots');
+  const burstWrap= document.getElementById('sesBurstWrap');
+  const lbl      = document.getElementById('sesBurstLabel');
+  const capBtn   = document.getElementById('sesCaptureBtn');
+  const canvas   = document.getElementById('sharpCanvas');
+  const ctx      = canvas.getContext('2d');
+
+  let frames = [], captured = 0;
+  dotsEl.innerHTML = '';
+  for(let i=0;i<BURST_COUNT;i++){
+    const d=document.createElement('div');d.className='ses-burst-dot';d.id='sbd'+i;dotsEl.appendChild(d);
+  }
+  burstWrap.classList.add('visible');
+  capBtn.disabled = true;
+  lbl.textContent = 'Burst capturing…';
+
+  const iv = setInterval(()=>{
+    canvas.width=video.videoWidth||640;canvas.height=video.videoHeight||480;
+    ctx.drawImage(video,0,0);
+    frames.push(canvas.toDataURL('image/jpeg',.92));
+    document.getElementById('sbd'+captured).classList.add('filled');
+    if(++captured>=BURST_COUNT){
+      clearInterval(iv);
+      lbl.textContent='Selecting sharpest…';
+      sesProcessFrames(frames);
+    }
+  }, BURST_MS);
+}
+
+async function sesProcessFrames(frames) {
+  // Client-side pick best
+  const scores = await Promise.all(frames.map(f=>computeSharpness(f)));
+  let bestIdx=0; scores.forEach((s,i)=>{if(s>scores[bestIdx])bestIdx=i;});
+  document.getElementById('sbd'+bestIdx)?.classList.add('best');
+
+  showSesState('processing');
+  const f = SES_FINGERS[sesStep];
+  document.getElementById('sesProcessLabel').textContent = `Enhancing ${f.label} fingerprint…`;
+
+  try {
+    // Process
+    const proc = await fetch('/api/process',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({frames, label:f.id})});
+    const result = await proc.json();
+    if(result.error) throw new Error(result.error);
+
+    document.getElementById('sesProcessLabel').textContent = 'Saving…';
+
+    // Auto-save
+    const save = await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({label:f.id, stages:result.stages, stats:result.stats, minutiae_coords:result.minutiae_coords})});
+    const saved = await save.json();
+    if(!saved.ok) throw new Error(saved.error);
+
+    // Show done
+    document.getElementById('sesDoneText').textContent = `✓ ${f.label} saved! (${result.stats.total_minutiae} minutiae)`;
+    document.getElementById('sesDoneSub').textContent  = sesStep+1 < SES_FINGERS.length
+      ? `Next: ${SES_FINGERS[sesStep+1].label}` : 'Last finger done!';
+    showSesState('done');
+    document.getElementById('sesBurstWrap').classList.remove('visible');
+
+  } catch(e) {
+    toast('Error: '+e.message, true);
+    showSesState('idle');
+    document.getElementById('sesCaptureBtn').disabled = false;
+  }
+}
+
+function sesNext() {
+  sesStep++;
+  renderStep();
+}
+
+function sesSkip() {
+  sesSkipped.push(SES_FINGERS[sesStep].id);
+  sesStep++;
+  renderStep();
+}
+
+// ── Session complete → load matrix ───────────────────────────
+async function finishSession() {
+  if (sesQualTimer) clearInterval(sesQualTimer);
+  document.getElementById('ses-inprogress').style.display='none';
+  document.getElementById('ses-complete').style.display='block';
+  document.getElementById('sesProgressFill').style.width='100%';
+  await loadMatrix();
+}
+
+async function loadMatrix() {
+  const wrap = document.getElementById('matrixWrap');
+  wrap.innerHTML = '<div class="gallery-empty"><div class="spin-ring" style="margin:0 auto"></div><div style="margin-top:12px;font-size:13px;color:var(--muted)">Computing all pairs…</div></div>';
+  try {
+    const data = await (await fetch('/api/matrix')).json();
+    renderMatrix(data);
+  } catch(e) {
+    wrap.innerHTML = `<div class="gallery-empty">Failed: ${e.message}</div>`;
+  }
+}
+
+function renderMatrix(data) {
+  const {labels, matrix} = data;
+  const wrap = document.getElementById('matrixWrap');
+  if (!labels.length) {
+    wrap.innerHTML = '<div class="gallery-empty">No saved fingerprints found.</div>';
+    return;
+  }
+
+  // Short labels for column headers
+  const shortLabel = l => l.replace('right_','R ').replace('left_','L ')
+    .replace('thumb','Th').replace('index','Idx').replace('middle','Mid')
+    .replace('ring','Rng').replace('pinky','Pnk');
+
+  const cellClass = (v, i, j) => {
+    if (i===j) return 'cell-self';
+    if (v===null||v===undefined) return 'cell-empty';
+    if (v>=65) return 'cell-high';
+    if (v>=40) return 'cell-medium';
+    if (v>=20) return 'cell-low';
+    return 'cell-none';
+  };
+
+  let html = '<table class="matrix-table"><thead><tr><th></th>';
+  labels.forEach(l => { html += `<th>${shortLabel(l)}</th>`; });
+  html += '</tr></thead><tbody>';
+
+  matrix.forEach((row, i) => {
+    html += `<tr><th class="row-header">${shortLabel(labels[i])}</th>`;
+    row.forEach((val, j) => {
+      const cls = cellClass(val, i, j);
+      const txt = val===null||val===undefined ? '–' : (i===j ? '✦' : val+'%');
+      html += `<td class="matrix-cell ${cls}">${txt}</td>`;
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  wrap.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  MACRO STITCH MODE
+// ═══════════════════════════════════════════════════════════
+const MACRO_MAX  = 15;
+let captureMode  = 'standard';
+let macroShots   = [];
+
+function setMode(mode) {
+  captureMode = mode;
+  const isMacro = mode === 'macro';
+
+  // Mode toggle buttons
+  document.getElementById('modeStd').style.borderColor   = isMacro ? 'var(--border)' : 'var(--accent)';
+  document.getElementById('modeStd').style.color         = isMacro ? 'var(--text)'   : 'var(--accent)';
+  document.getElementById('modeMacro').style.borderColor = isMacro ? 'var(--green)'  : 'var(--border)';
+  document.getElementById('modeMacro').style.color       = isMacro ? 'var(--green)'  : 'var(--text)';
+
+  // Mode descriptions
+  document.getElementById('modeDescStd').style.display   = isMacro ? 'none'  : 'block';
+  document.getElementById('modeDescMacro').style.display = isMacro ? 'block' : 'none';
+
+  // Camera overlays
+  document.getElementById('stdGuide').style.display       = isMacro ? 'none'  : 'flex';
+  document.getElementById('macroGuide').style.display     = isMacro ? 'flex'  : 'none';
+  document.getElementById('macroShotBadge').style.display = isMacro ? 'block' : 'none';
+  document.getElementById('qualityBarWrap').style.display = isMacro ? 'none'  : 'block';
+
+  // Shutter button on camera
+  const shutter = document.getElementById('macroShutterBtn');
+  shutter.style.display = isMacro ? 'flex' : 'none';
+
+  // Below-camera controls
+  document.getElementById('stdControls').style.display   = isMacro ? 'none'  : 'block';
+  document.getElementById('macroControls').style.display = isMacro ? 'block' : 'none';
+
+  // Card title
+  document.getElementById('cameraCardTitle').textContent = isMacro ? 'Macro Camera — tap 📸 after each move' : 'Camera Preview';
+}
+
+function macroAddShot() {
+  if (!stream) { toast('Start camera first!', true); return; }
+  if (macroShots.length >= MACRO_MAX) { toast(`Maximum ${MACRO_MAX} shots reached`, true); return; }
+
+  // Flash feedback on the shutter button
+  const btn = document.getElementById('macroShutterBtn');
+  btn.style.background = 'rgba(34,216,122,.5)';
+  setTimeout(()=>{ btn.style.background = 'rgba(34,216,122,.15)'; }, 150);
+
+  const video  = document.getElementById('videoEl');
+  const canvas = document.getElementById('sharpCanvas');
+  const ctx    = canvas.getContext('2d');
+  canvas.width  = video.videoWidth  || 640;
+  canvas.height = video.videoHeight || 480;
+  ctx.drawImage(video, 0, 0);
+  macroShots.push(canvas.toDataURL('image/jpeg', 0.95));
+  renderMacroShots();
+  toast(`Shot ${macroShots.length} captured ✓`);
+}
+
+function renderMacroShots() {
+  const list = document.getElementById('macroShotList');
+  if (!macroShots.length) {
+    list.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:0 4px">No shots yet — tap 📸 on the camera</div>';
+  } else {
+    list.innerHTML = macroShots.map((s,i) =>
+      `<div style="position:relative;flex-shrink:0">
+         <img src="${s}" style="width:68px;height:68px;object-fit:cover;border-radius:8px;border:1.5px solid var(--green);display:block">
+         <div style="position:absolute;top:2px;left:4px;font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.9)">${i+1}</div>
+         <button onclick="macroRemoveShot(${i})"
+           style="position:absolute;top:1px;right:1px;width:18px;height:18px;border-radius:50%;background:rgba(255,77,109,.85);border:none;color:#fff;font-size:10px;cursor:pointer;line-height:1;padding:0">✕</button>
+       </div>`
+    ).join('');
+    // Auto-scroll to last
+    list.scrollLeft = list.scrollWidth;
+  }
+  const n = macroShots.length;
+  document.getElementById('macroCount').textContent      = n;
+  document.getElementById('macroCountBadge').textContent = n;
+  document.getElementById('macroStitchBtn').disabled     = n < 2;
+  // Dim shutter when at max
+  document.getElementById('macroShutterBtn').style.opacity = n >= MACRO_MAX ? '0.4' : '1';
+}
+
+function macroRemoveShot(i) {
+  macroShots.splice(i, 1);
+  renderMacroShots();
+}
+
+function macroClear() {
+  macroShots = [];
+  renderMacroShots();
+}
+
+async function macroStitch() {
+  if (macroShots.length < 2) { toast('Need at least 2 shots', true); return; }
+  switchTab('result');
+  document.getElementById('resultEmpty').style.display = 'none';
+  document.getElementById('resultContent').style.display = 'none';
+  document.getElementById('qualityBanner').style.display='none';
+  const _sb2=document.getElementById('saveBtn');_sb2.disabled=false;_sb2.style.opacity='';
+  showSpinner('Stitching macro frames…');
+  document.getElementById('spinnerLabel').textContent = 'Running phase correlation alignment…';
+
+  try {
+    const resp = await fetch('/api/stitch', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ frames: macroShots, label: selectedFinger })
+    });
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    lastResult = data;
+    populateResult(data);
+    toast(`✓ Stitched ${macroShots.length} frames (${data.stitch_method})`);
+  } catch(e) {
+    hideSpinner();
+    toast('Stitch failed: ' + e.message, true);
+    document.getElementById('resultEmpty').style.display = 'block';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  3D VIEWER
+// ═══════════════════════════════════════════════════════════
+let last3dLabel = null, last3dScanId = null;
+
+// Show the 3D button after a scan is saved
+async function saveScan(){
+  if(!lastResult)return;
+  const btn=document.getElementById('saveBtn');btn.disabled=true;
+  try{
+    const resp=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({label:lastResult.label,stages:lastResult.stages,
+        stats:lastResult.stats,minutiae_coords:lastResult.minutiae_coords})});
+    const data=await resp.json();
+    if(data.ok){
+      toast('Saved! ✓');
+      markSaved(lastResult.label);
+      last3dLabel  = lastResult.label;
+      last3dScanId = data.scan_id;
+      document.getElementById('view3dBtn').style.display = 'block';
+    }
+    else throw new Error(data.error);
+  }catch(e){toast('Save failed: '+e.message,true);}
+  btn.disabled=false;
+}
+
+function open3DViewer() {
+  if (!last3dLabel || !last3dScanId) { toast('Save the scan first!', true); return; }
+  window.open(`/view3d/${last3dLabel}/${last3dScanId}`, '_blank');
+}
+
+// Also add 3D view button to gallery detail modal
+function openDetail(label, info) {
+  // patch: store for 3D btn
+  window._detailLabel = label;
+  window._detailScanId = info.scans[info.scans.length-1].id;
+  const modal=document.getElementById('detailModal');
+  document.getElementById('modalTitle').textContent=label.replace(/_/g,' ');
+  document.getElementById('modalBody').innerHTML='<div class="gallery-empty"><div class="spin-ring" style="margin:0 auto"></div></div>';
+  modal.classList.add('open');
+  const latest=info.scans[info.scans.length-1];
+  fetch(`/api/fingerprints/${label}/${latest.id}/stages`).then(r=>r.json()).then(data=>{
+    const s=data.stages;
+    document.getElementById('modalBody').innerHTML=`
+      <div class="stats-row">
+        <div class="stat-box"><div class="stat-val stat-end">${data.stats.endings}</div><div class="stat-key">Endings</div></div>
+        <div class="stat-box"><div class="stat-val stat-bif">${data.stats.bifurcations}</div><div class="stat-key">Bifurcations</div></div>
+        <div class="stat-box"><div class="stat-val stat-tot">${data.stats.total_minutiae}</div><div class="stat-key">Total</div></div>
+      </div>
+      <div class="gap-12 stages-grid">
+        <div class="stage-item full"><div class="stage-label">Final</div><img class="stage-img" src="${s.final}"></div>
+        <div class="stage-item"><div class="stage-label">ROI crop</div><img class="stage-img" src="${s.roi||s.grayscale}"></div>
+        <div class="stage-item"><div class="stage-label">Skeleton</div><img class="stage-img" src="${s.skeleton}"></div>
+        <div class="stage-item"><div class="stage-label">Minutiae</div><img class="stage-img" src="${s.minutiae}"></div>
+        <div class="stage-item"><div class="stage-label">Orientation</div><img class="stage-img" src="${s.orientation}"></div>
+      </div>
+      <button class="btn gap-12" style="background:linear-gradient(135deg,#0d1a2e,#13161f);border:1px solid #4f8ef7;color:#4f8ef7;font-weight:700;padding:12px;border-radius:12px" onclick="window.open('/view3d/${label}/${latest.id}','_blank')">🧊 Open 3D Viewer</button>
+      <div class="gap-12" style="font-size:11px;color:var(--muted);text-align:center">
+        ${info.count} scan${info.count>1?'s':''} saved · ${new Date(latest.timestamp*1000).toLocaleString()}
+      </div>`;
+  }).catch(e=>{document.getElementById('modalBody').innerHTML=`<div class="gallery-empty">Failed: ${e.message}</div>`;});
+}
+
+function resetSession() {
+  sesStep = 0; sesSkipped = [];
+  document.getElementById('ses-ready').style.display='block';
+  document.getElementById('ses-inprogress').style.display='none';
+  document.getElementById('ses-complete').style.display='none';
+}
+</script>
+
+<!-- ══════════════════════════════════
+     MASK EDITOR MODAL
+══════════════════════════════════ -->
+<div id="maskModal">
+  <div class="mask-header">
+    <h3>🎨 Edit Analysis Mask</h3>
+    <button class="mask-tool-btn" onclick="closeMaskEditor()">✕ Close</button>
+  </div>
+
+  <div class="mask-toolbar">
+    <!-- Mode buttons -->
+    <button class="mask-tool-btn active-include" id="modeInclude" onclick="setMaskMode('include')">🟢 Include</button>
+    <button class="mask-tool-btn" id="modeExclude" onclick="setMaskMode('exclude')">🔴 Exclude</button>
+
+    <div style="width:1px;height:24px;background:var(--border);margin:0 2px"></div>
+
+    <!-- Brush size -->
+    <div class="brush-size-wrap">
+      <span>Brush</span>
+      <input type="range" id="brushSize" min="5" max="80" value="22" oninput="updateBrushPreview()">
+      <span id="brushSizeLabel">22px</span>
+    </div>
+
+    <div style="width:1px;height:24px;background:var(--border);margin:0 2px"></div>
+
+    <!-- Opacity of exclusion overlay -->
+    <div class="brush-size-wrap">
+      <span>Overlay</span>
+      <input type="range" id="overlayOpacity" min="10" max="90" value="50" oninput="redrawOverlay()">
+    </div>
+
+    <div style="width:1px;height:24px;background:var(--border);margin:0 2px"></div>
+
+    <button class="mask-tool-btn" onclick="undoMaskStroke()">↩ Undo</button>
+    <button class="mask-tool-btn" onclick="resetMaskToAuto()">🔄 Reset</button>
+  </div>
+
+  <div class="mask-canvas-wrap" id="maskCanvasWrap">
+    <!-- bg image rendered behind the canvas -->
+    <div style="position:relative;display:inline-block">
+      <img id="maskBgImg" style="display:block;max-width:100%;max-height:calc(100vh - 200px)">
+      <canvas id="maskCanvas"></canvas>
+    </div>
+  </div>
+
+  <div class="mask-footer">
+    <div class="mask-hint">
+      🟢 Green brush = <strong>include</strong> &nbsp;|&nbsp;
+      🔴 Red brush = <strong>exclude</strong>
+    </div>
+    <button class="btn btn-outline gap-8" id="maskSkipBtn" style="flex-shrink:0;display:none" onclick="skipMaskAndAnalyze()">Skip →</button>
+    <button class="btn btn-primary" style="flex-shrink:0" id="maskAnalyzeBtn" onclick="applyMaskAndReanalyze()">🔬 Analyze</button>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════
+//  MASK EDITOR
+// ══════════════════════════════════
+
+let maskMode       = 'include';   // 'include' | 'exclude'
+let maskUndoStack  = [];          // array of ImageData snapshots
+let maskAutoData   = null;        // auto-generated mask from server (ImageData)
+let maskBestFrame  = null;        // raw frame b64 stored for pre/post modes
+let maskDrawing    = false;
+let maskEditorMode = 'post';      // 'pre' = before analysis | 'post' = after
+
+const MAX_UNDO = 20;
+
+// ── Pre-capture: opens before any analysis, blank mask, raw frame bg ──────────
+function openPreCaptureMaskEditor(rawFrameB64) {
+  maskEditorMode = 'pre';
+  maskBestFrame  = rawFrameB64;
+  document.getElementById('maskModal').classList.add('open');
+  document.getElementById('maskSkipBtn').style.display   = 'inline-flex';
+  document.getElementById('maskAnalyzeBtn').textContent  = '🔬 Analyze with Mask';
+  document.getElementById('maskModal').querySelector('h3').textContent = '✏️ Define Analysis Region';
+  _initMaskCanvasFromFrame(rawFrameB64, null);  // null = blank (all-include) mask
+}
+
+// ── Post-capture: opens after analysis, shows auto mask over CLAHE ────────────
+function openMaskEditor() {
+  if (!lastResult || !lastResult.mask_b64 || !lastResult.bestFrame) {
+    toast('Capture a scan first', true); return;
+  }
+  maskEditorMode = 'post';
+  maskBestFrame  = lastResult.bestFrame;
+  document.getElementById('maskModal').classList.add('open');
+  document.getElementById('maskSkipBtn').style.display   = 'none';
+  document.getElementById('maskAnalyzeBtn').textContent  = '🔬 Re-analyze';
+  document.getElementById('maskModal').querySelector('h3').textContent = '🎨 Edit Analysis Mask';
+  _initMaskCanvasFromFrame(lastResult.stages.clahe, lastResult.mask_b64);
+}
+
+function skipMaskAndAnalyze() {
+  closeMaskEditor();
+  _runProcessing(maskBestFrame, null);
+}
+
+function _initMaskCanvasFromFrame(bgSrc, maskSrc) {
+  const bgImg  = document.getElementById('maskBgImg');
+  const canvas = document.getElementById('maskCanvas');
+  maskUndoStack = [];
+
+  bgImg.onload = () => {
+    const W = bgImg.naturalWidth;
+    const H = bgImg.naturalHeight;
+    canvas.width  = W;
+    canvas.height = H;
+    canvas.style.position = 'absolute';
+    canvas.style.top  = '0';
+    canvas.style.left = '0';
+    canvas.style.width  = '100%';
+    canvas.style.height = '100%';
+
+    const ctx = canvas.getContext('2d');
+
+    if (!maskSrc) {
+      // Pre-capture mode: blank canvas (all included, no red overlay)
+      ctx.clearRect(0, 0, W, H);
+      maskAutoData = ctx.getImageData(0, 0, W, H);
+      pushUndoSnapshot();
+      return;
+    }
+
+    // Post-capture mode: load auto mask and paint exclusions red
+    const tempImg = new Image();
+    tempImg.onload = () => {
+      const offscreen = document.createElement('canvas');
+      offscreen.width = W; offscreen.height = H;
+      const octx = offscreen.getContext('2d');
+      octx.drawImage(tempImg, 0, 0, W, H);
+      const imgData = octx.getImageData(0, 0, W, H);
+      const out = ctx.createImageData(W, H);
+      const opacity = parseInt(document.getElementById('overlayOpacity').value) / 100;
+      for (let i = 0; i < imgData.data.length; i += 4) {
+        const v = imgData.data[i];
+        if (v < 128) {
+          out.data[i]   = 220;
+          out.data[i+1] = 30;
+          out.data[i+2] = 30;
+          out.data[i+3] = Math.round(opacity * 255);
+        } else {
+          out.data[i+3] = 0;
+        }
+      }
+      ctx.putImageData(out, 0, 0);
+      maskAutoData = ctx.getImageData(0, 0, W, H);
+      pushUndoSnapshot();
+    };
+    tempImg.src = maskSrc;
+  };
+  bgImg.src = bgSrc;
+}
+
+function closeMaskEditor() {
+  document.getElementById('maskModal').classList.remove('open');
+}
+
+function setMaskMode(mode) {
+  maskMode = mode;
+  document.getElementById('modeInclude').className =
+    'mask-tool-btn' + (mode==='include' ? ' active-include' : '');
+  document.getElementById('modeExclude').className =
+    'mask-tool-btn' + (mode==='exclude' ? ' active-exclude' : '');
+}
+
+function updateBrushPreview() {
+  document.getElementById('brushSizeLabel').textContent =
+    document.getElementById('brushSize').value + 'px';
+}
+
+// (initMaskCanvas removed — replaced by openPreCaptureMaskEditor / openMaskEditor above)
+
+function redrawOverlay() {
+  // Adjust alpha of red exclusion pixels
+  const canvas = document.getElementById('maskCanvas');
+  const ctx    = canvas.getContext('2d');
+  const alpha  = Math.round(parseInt(document.getElementById('overlayOpacity').value) / 100 * 255);
+  const data   = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 3; i < data.data.length; i += 4) {
+    if (data.data[i] > 0) data.data[i] = alpha;
+  }
+  ctx.putImageData(data, 0, 0);
+}
+
+// ── Undo ──────────────────────────────────────────────────────────────────────
+function pushUndoSnapshot() {
+  const canvas = document.getElementById('maskCanvas');
+  const ctx    = canvas.getContext('2d');
+  maskUndoStack.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+  if (maskUndoStack.length > MAX_UNDO) maskUndoStack.shift();
+}
+
+function undoMaskStroke() {
+  if (maskUndoStack.length < 2) { toast('Nothing to undo', true); return; }
+  maskUndoStack.pop();
+  const canvas = document.getElementById('maskCanvas');
+  canvas.getContext('2d').putImageData(maskUndoStack[maskUndoStack.length - 1], 0, 0);
+}
+
+function resetMaskToAuto() {
+  if (!maskAutoData) return;
+  const canvas = document.getElementById('maskCanvas');
+  canvas.getContext('2d').putImageData(maskAutoData, 0, 0);
+  maskUndoStack = [];
+  pushUndoSnapshot();
+  toast('Reset to auto mask');
+}
+
+// ── Drawing ───────────────────────────────────────────────────────────────────
+function _canvasPos(canvas, e) {
+  const rect  = canvas.getBoundingClientRect();
+  const scaleX = canvas.width  / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const src    = e.touches ? e.touches[0] : e;
+  return {
+    x: (src.clientX - rect.left) * scaleX,
+    y: (src.clientY - rect.top)  * scaleY,
+  };
+}
+
+function _paint(e) {
+  if (!maskDrawing) return;
+  e.preventDefault();
+  const canvas  = document.getElementById('maskCanvas');
+  const ctx     = canvas.getContext('2d');
+  const pos     = _canvasPos(canvas, e);
+  const radius  = parseInt(document.getElementById('brushSize').value);
+  const opacity = parseInt(document.getElementById('overlayOpacity').value) / 100;
+
+  ctx.save();
+  if (maskMode === 'exclude') {
+    // Paint red exclusion
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = `rgba(220,30,30,${opacity})`;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Erase red exclusion (include mode)
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,1)';
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+(function attachMaskEvents() {
+  // Called lazily when modal first opens; safe to call multiple times
+  // because we use named functions (no duplicate listeners)
+  const getCanvas = () => document.getElementById('maskCanvas');
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const c = getCanvas();
+    const start = (e) => { maskDrawing = true; pushUndoSnapshot(); _paint(e); };
+    const move  = (e) => { _paint(e); };
+    const stop  = ()  => { maskDrawing = false; };
+
+    c.addEventListener('mousedown',  start, {passive:false});
+    c.addEventListener('mousemove',  move,  {passive:false});
+    c.addEventListener('mouseup',    stop);
+    c.addEventListener('mouseleave', stop);
+    c.addEventListener('touchstart', start, {passive:false});
+    c.addEventListener('touchmove',  move,  {passive:false});
+    c.addEventListener('touchend',   stop);
+  });
+})();
+
+// ── Export mask & analyze / re-analyze ───────────────────────────────────────
+function _exportMaskB64() {
+  const canvas = document.getElementById('maskCanvas');
+  const ctx    = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const overlayData   = ctx.getImageData(0, 0, W, H).data;
+  const maskOffscreen = document.createElement('canvas');
+  maskOffscreen.width = W; maskOffscreen.height = H;
+  const mctx   = maskOffscreen.getContext('2d');
+  const maskOut = mctx.createImageData(W, H);
+  for (let i = 0; i < overlayData.length; i += 4) {
+    const isExcluded = overlayData[i + 3] > 30;
+    const val = isExcluded ? 0 : 255;
+    maskOut.data[i] = maskOut.data[i+1] = maskOut.data[i+2] = val;
+    maskOut.data[i+3] = 255;
+  }
+  mctx.putImageData(maskOut, 0, 0);
+  return maskOffscreen.toDataURL('image/png');
+}
+
+async function applyMaskAndReanalyze() {
+  if (!maskBestFrame) { toast('No frame available', true); return; }
+  const maskB64 = _exportMaskB64();
+  closeMaskEditor();
+
+  if (maskEditorMode === 'pre') {
+    // Pre-capture: run fresh analysis with user mask
+    await _runProcessing(maskBestFrame, maskB64);
+  } else {
+    // Post-capture re-analyze
+    switchTab('result');
+    document.getElementById('resultContent').style.display = 'none';
+    document.getElementById('qualityBanner').style.display = 'none';
+    showSpinner('Re-analyzing with your mask…');
+    try {
+      const resp = await fetch('/api/reprocess', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ frame: maskBestFrame, mask: maskB64, label: selectedFinger }),
+      });
+      const data = await resp.json();
+      if (data.error) throw new Error(data.error);
+      data.bestFrame = maskBestFrame;
+      lastResult = data;
+      populateResult(data);
+      document.getElementById('editMaskBtn').style.display = 'inline-flex';
+      document.getElementById('view3dBtn').style.display   = 'none';
+    } catch(e) {
+      hideSpinner();
+      toast('Re-analyze failed: ' + e.message, true);
+    }
+  }
+}
+</script>
+</body>
+</html>

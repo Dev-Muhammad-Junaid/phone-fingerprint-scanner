@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D Fingerprint Viewer</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#04060a;color:#e8ecf4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow:hidden;height:100dvh}
+#threeCanvas{display:block;width:100vw;height:100dvh}
+
+.topbar{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:linear-gradient(to bottom,rgba(4,6,10,.95),transparent);pointer-events:none}
+.topbar>*{pointer-events:all}
+.back-btn{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);border-radius:20px;padding:6px 14px;font-size:13px;font-weight:600;color:#e8ecf4;cursor:pointer;text-decoration:none}
+.chip{background:rgba(79,142,247,.15);border:1px solid rgba(79,142,247,.3);border-radius:20px;padding:5px 14px;font-size:12px;font-weight:700;color:#4f8ef7;text-transform:capitalize}
+
+/* Legend */
+.legend{position:fixed;top:60px;right:14px;z-index:10;background:rgba(4,6,10,.85);border:1px solid #1e2330;border-radius:12px;padding:10px 12px;font-size:11px;backdrop-filter:blur(8px)}
+.leg-row{display:flex;align-items:center;gap:7px;margin-bottom:5px;color:#6b7394}
+.leg-row:last-child{margin-bottom:0}
+.leg-dot{width:10px;height:10px;border-radius:50%}
+.leg-bar{width:26px;height:4px;border-radius:2px}
+
+/* Controls */
+.controls{position:fixed;bottom:0;left:0;right:0;z-index:10;background:linear-gradient(to top,rgba(4,6,10,.98) 75%,transparent);padding:14px 16px 22px}
+.ctrl-row{display:flex;gap:10px;margin-bottom:8px;align-items:center}
+.ctrl-label{font-size:11px;font-weight:700;color:#6b7394;text-transform:uppercase;letter-spacing:.8px;min-width:58px}
+input[type=range]{flex:1;height:4px;-webkit-appearance:none;appearance:none;background:#1e2330;border-radius:2px;outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#4f8ef7;cursor:pointer;box-shadow:0 0 0 3px rgba(79,142,247,.2)}
+.val-lbl{font-size:12px;font-weight:700;color:#e8ecf4;min-width:38px;text-align:right}
+.btn-row{display:flex;gap:7px;margin-top:4px;flex-wrap:wrap}
+.ctrl-btn{flex:1;min-width:72px;padding:9px 8px;border-radius:10px;font-size:12px;font-weight:700;border:1px solid #1e2330;background:#10131a;color:#e8ecf4;cursor:pointer;text-align:center;transition:all .15s}
+.ctrl-btn:active{transform:scale(.96)}
+.ctrl-btn.on{border-color:#4f8ef7;background:rgba(79,142,247,.15);color:#4f8ef7}
+
+/* Mode chip row */
+.mode-row{display:flex;gap:6px;margin-bottom:8px}
+.mode-btn{flex:1;padding:7px 6px;border-radius:9px;font-size:11px;font-weight:700;border:1px solid #1e2330;background:#10131a;color:#6b7394;cursor:pointer;text-align:center;transition:all .15s}
+.mode-btn.on{border-color:#7c5cfc;background:rgba(124,92,252,.15);color:#7c5cfc}
+
+/* Loading */
+#loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:30;background:#04060a}
+.load-ring{width:52px;height:52px;border:3px solid #1e2330;border-top-color:#4f8ef7;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.load-text{font-size:14px;color:#6b7394}
+.load-bar-wrap{width:200px;height:4px;background:#1e2330;border-radius:2px;overflow:hidden}
+.load-bar{height:100%;background:linear-gradient(90deg,#4f8ef7,#7c5cfc);border-radius:2px;transition:width .3s}
+
+.orbit-hint{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);font-size:13px;color:rgba(255,255,255,.3);pointer-events:none;text-align:center;line-height:1.9;transition:opacity .6s}
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="load-ring"></div>
+  <div class="load-text" id="loadText">Loading fingerprint…</div>
+  <div class="load-bar-wrap"><div class="load-bar" id="loadBar" style="width:8%"></div></div>
+</div>
+
+<canvas id="threeCanvas"></canvas>
+
+<div class="topbar">
+  <a href="javascript:history.back()" class="back-btn">← Back</a>
+  <div class="chip" id="titleChip">3D Viewer</div>
+</div>
+
+<div class="legend">
+  <div class="leg-row"><div class="leg-dot" style="background:#22d87a"></div>Ridge ending</div>
+  <div class="leg-row"><div class="leg-dot" style="background:#ff8c42"></div>Bifurcation</div>
+  <div class="leg-row"><div class="leg-bar" style="background:linear-gradient(90deg,#1a0535,#9b1fff,#f5c842,#fff)"></div>Valley → Peak</div>
+</div>
+
+<div class="orbit-hint" id="orbitHint">Drag · Pinch to zoom · Two-finger pan</div>
+
+<div class="controls">
+  <!-- Surface mode -->
+  <div class="mode-row">
+    <button class="mode-btn on" id="modePlane"   onclick="setSurface('plane')">⬜ Flat</button>
+    <button class="mode-btn"   id="modeCylinder" onclick="setSurface('cylinder')">🫙 Cylinder</button>
+    <button class="mode-btn"   id="modeHalf"     onclick="setSurface('half')">🌓 Half-Cyl</button>
+  </div>
+
+  <div class="ctrl-row">
+    <span class="ctrl-label">Height</span>
+    <input type="range" id="slH" min="0.5" max="24" step="0.5" value="7"  oninput="onHeightChange(this)">
+    <span class="val-lbl" id="vH">7</span>
+  </div>
+  <div class="ctrl-row">
+    <span class="ctrl-label">Light °</span>
+    <input type="range" id="slL" min="0" max="360" step="2" value="45" oninput="onLightChange(this)">
+    <span class="val-lbl" id="vL">45°</span>
+  </div>
+  <div class="ctrl-row">
+    <span class="ctrl-label">Smooth</span>
+    <input type="range" id="slS" min="0" max="6" step="1" value="1" oninput="onSmoothChange(this)">
+    <span class="val-lbl" id="vS">1</span>
+  </div>
+
+  <div class="btn-row">
+    <button class="ctrl-btn on"  id="btnCol"  onclick="toggleColor()">🎨 Colour</button>
+    <button class="ctrl-btn"     id="btnMin"  onclick="toggleMinutiae()">● Minutiae</button>
+    <button class="ctrl-btn"     id="btnWire" onclick="toggleWire()">⊞ Wire</button>
+    <button class="ctrl-btn"     onclick="autoRotate()">↺ Rotate</button>
+    <button class="ctrl-btn"     onclick="resetCamera()">⊙ Reset</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ── Config ────────────────────────────────────────────────────────────────────
+const LABEL   = '{{ label }}';
+const SCAN_ID = {{ scan_id }};
+const API_URL = `/api/heightmap/${LABEL}/${SCAN_ID}`;
+
+// ── Scene globals ─────────────────────────────────────────────────────────────
+let renderer, scene, camera, keyLight, fillLight;
+let surfaceMesh = null, minutiaeGroup = null;
+let autoRot = false, autoRotTimer = null;
+let surfaceMode = 'plane';
+let showCol = true, showMin = true, showWire = false;
+let heightScale = 7, smoothPasses = 1;
+let apiData = null;
+
+// ── Orbit state ───────────────────────────────────────────────────────────────
+const orb = { phi:1.0, theta:0.4, r:85, px:0, py:0,
+               drag:false, prevX:0, prevY:0, pinch:null, twoP:null };
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+function initThree() {
+  const canvas = document.getElementById('threeCanvas');
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x04060a);
+  scene.fog = new THREE.FogExp2(0x04060a, 0.007);
+
+  camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 2000);
+  updateCamera();
+
+  // Ambient
+  scene.add(new THREE.AmbientLight(0x223355, 0.7));
+
+  // Key light
+  keyLight = new THREE.DirectionalLight(0xffeedd, 2.2);
+  keyLight.position.set(40, 70, 40);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(1024, 1024);
+  scene.add(keyLight);
+
+  // Fill light
+  fillLight = new THREE.DirectionalLight(0x4466ff, 0.5);
+  fillLight.position.set(-50, 30, -30);
+  scene.add(fillLight);
+
+  // Rim
+  const rim = new THREE.DirectionalLight(0xff9955, 0.35);
+  rim.position.set(0, -30, -60);
+  scene.add(rim);
+
+  window.addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+  attachOrbit(canvas);
+}
+
+// ── Smooth grid ───────────────────────────────────────────────────────────────
+function smoothGrid(flat, W, H, passes) {
+  let g = Float32Array.from(flat);
+  for (let p = 0; p < passes; p++) {
+    const out = new Float32Array(g.length);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        let s = 0, c = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = x+dx, ny = y+dy;
+          if (nx>=0&&nx<W&&ny>=0&&ny<H) { s += g[ny*W+nx]; c++; }
+        }
+        out[y*W+x] = s/c;
+      }
+    }
+    g = out;
+  }
+  return g;
+}
+
+// ── Colour ramp ───────────────────────────────────────────────────────────────
+const RAMP = [
+  [0.04, 0.01, 0.12],  // deep valley — dark purple
+  [0.22, 0.02, 0.42],  // ridge base  — violet
+  [0.68, 0.08, 0.60],  // mid ridge   — magenta
+  [0.98, 0.62, 0.10],  // upper ridge — gold
+  [1.00, 0.97, 0.88],  // peak        — near-white
+];
+function ridgeColor(col, t) {
+  const s = t * (RAMP.length - 1);
+  const i = Math.min(Math.floor(s), RAMP.length - 2);
+  const f = s - i;
+  const a = RAMP[i], b = RAMP[i+1];
+  col.setRGB(a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f, a[2]+(b[2]-a[2])*f);
+}
+
+// ── Build flat surface (PlaneGeometry displaced) ───────────────────────────────
+function buildPlane(grid, W, H) {
+  const segX = W - 1, segY = H - 1;
+  const aspect = H / W;
+  const geo = new THREE.PlaneGeometry(70, 70 * aspect, segX, segY);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const col = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const gx = i % W, gy = Math.floor(i / W);
+    const t = grid[gy * W + gx] / 255;
+    pos.setY(i, t * heightScale);
+    if (showCol) ridgeColor(col, t);
+    else col.set(0x6688cc);
+    colors[i*3]=col.r; colors[i*3+1]=col.g; colors[i*3+2]=col.b;
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
+
+// ── Build cylinder surface ────────────────────────────────────────────────────
+function buildCylinder(grid, W, H, half) {
+  // Finger modelled as a cylinder: image X axis wraps around circumference,
+  // image Y axis goes along the cylinder length.
+  const aspect   = H / W;
+  const cylR     = 28;                // cylinder radius (scene units)
+  const cylLen   = 70 * aspect;
+
+  // For "half cylinder" we only use 180° arc, for full we use ~120° (finger pad arc)
+  const arcDeg   = half ? 180 : 115;
+  const arcRad   = arcDeg * Math.PI / 180;
+  const startAng = -arcRad / 2;
+
+  const segX = W - 1, segY = H - 1;
+  const geo  = new THREE.BufferGeometry();
+
+  const positions = new Float32Array(W * H * 3);
+  const normals   = new Float32Array(W * H * 3);
+  const colors    = new Float32Array(W * H * 3);
+  const col = new THREE.Color();
+
+  for (let gy = 0; gy < H; gy++) {
+    for (let gx = 0; gx < W; gx++) {
+      const idx = gy * W + gx;
+      const t   = grid[idx] / 255;
+
+      // Angular position along cylinder arc
+      const ang = startAng + (gx / (W - 1)) * arcRad;
+      // Radial displacement: ridges push outward
+      const r   = cylR + t * heightScale;
+      // Y position along cylinder length
+      const y   = (gy / (H - 1) - 0.5) * cylLen;
+
+      positions[idx*3]   = Math.sin(ang) * r;
+      positions[idx*3+1] = y;
+      positions[idx*3+2] = Math.cos(ang) * r;
+
+      // Normal points radially outward
+      normals[idx*3]   = Math.sin(ang);
+      normals[idx*3+1] = 0;
+      normals[idx*3+2] = Math.cos(ang);
+
+      if (showCol) ridgeColor(col, t); else col.set(0x6688cc);
+      colors[idx*3]=col.r; colors[idx*3+1]=col.g; colors[idx*3+2]=col.b;
+    }
+  }
+
+  // Build index buffer
+  const indices = [];
+  for (let gy = 0; gy < segY; gy++) {
+    for (let gx = 0; gx < segX; gx++) {
+      const a = gy * W + gx;
+      const b = a + 1;
+      const c = a + W;
+      const d = c + 1;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal',   new THREE.BufferAttribute(normals,   3));
+  geo.setAttribute('color',    new THREE.BufferAttribute(colors,    3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();   // recalculate for smooth shading
+  return geo;
+}
+
+// ── Build mesh ────────────────────────────────────────────────────────────────
+function buildMesh() {
+  if (!apiData) return;
+  const { height_grid, grid_w: W, grid_h: H } = apiData;
+
+  // Flatten 2D array → 1D
+  const flat2d = height_grid;
+  const flat   = flat2d.flat ? flat2d.flat() : flat2d.reduce((a,r)=>[...a,...r],[]);
+  const grid   = smoothGrid(flat, W, H, smoothPasses);
+
+  let geo;
+  if      (surfaceMode === 'cylinder') geo = buildCylinder(grid, W, H, false);
+  else if (surfaceMode === 'half')     geo = buildCylinder(grid, W, H, true);
+  else                                  geo = buildPlane(grid, W, H);
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.45,
+    metalness: 0.15,
+    wireframe: showWire,
+  });
+  if (!showCol) { mat.vertexColors = false; mat.color.set(0x6688cc); }
+
+  if (surfaceMesh) {
+    scene.remove(surfaceMesh);
+    surfaceMesh.geometry.dispose();
+    surfaceMesh.material.dispose();
+  }
+  surfaceMesh = new THREE.Mesh(geo, mat);
+  surfaceMesh.castShadow = surfaceMesh.receiveShadow = true;
+  scene.add(surfaceMesh);
+
+  buildMinutiae(grid, W, H);
+}
+
+// ── Minutiae markers ──────────────────────────────────────────────────────────
+function buildMinutiae(grid, W, H) {
+  if (minutiaeGroup) scene.remove(minutiaeGroup);
+  minutiaeGroup = new THREE.Group();
+
+  const { endings = [], bifurcations = [] } = apiData;
+  const aspect = H / W;
+
+  const posFor = (x, y) => {
+    const t   = (grid[y * W + x] || 0) / 255;
+    const hgt = t * heightScale + 1.0;
+    if (surfaceMode === 'plane') {
+      return new THREE.Vector3(
+        (x / (W-1) - 0.5) * 70,
+        hgt,
+        (y / (H-1) - 0.5) * 70 * aspect
+      );
+    }
+    // Cylinder / half
+    const arcDeg = surfaceMode === 'half' ? 180 : 115;
+    const arcRad = arcDeg * Math.PI / 180;
+    const ang    = -arcRad/2 + (x / (W-1)) * arcRad;
+    const r      = 28 + hgt;
+    const yPos   = (y / (H-1) - 0.5) * 70 * aspect;
+    return new THREE.Vector3(Math.sin(ang)*r, yPos, Math.cos(ang)*r);
+  };
+
+  const mkSphere = (x, y, color) => {
+    if (x < 0||x>=W||y<0||y>=H) return;
+    const pos = posFor(x, y);
+    const geo = new THREE.SphereGeometry(0.6, 8, 8);
+    const mat = new THREE.MeshStandardMaterial({
+      color, emissive: color, emissiveIntensity: 0.4,
+      roughness: 0.3, metalness: 0.3
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.position.copy(pos);
+    m.castShadow = true;
+    minutiaeGroup.add(m);
+  };
+
+  endings.forEach(([x,y])      => mkSphere(x, y, 0x22d87a));
+  bifurcations.forEach(([x,y]) => mkSphere(x, y, 0xff8c42));
+  minutiaeGroup.visible = showMin;
+  scene.add(minutiaeGroup);
+}
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+function setSurface(mode) {
+  surfaceMode = mode;
+  ['Plane','Cylinder','Half'].forEach(n => {
+    document.getElementById('mode'+n).classList.toggle('on', mode===n.toLowerCase());
+  });
+  buildMesh();
+}
+
+function onHeightChange(el) {
+  heightScale = parseFloat(el.value);
+  document.getElementById('vH').textContent = heightScale;
+  buildMesh();
+}
+
+function onLightChange(el) {
+  const deg = parseInt(el.value);
+  document.getElementById('vL').textContent = deg + '°';
+  const rad = deg * Math.PI / 180;
+  keyLight.position.set(Math.cos(rad)*60, 70, Math.sin(rad)*60);
+}
+
+function onSmoothChange(el) {
+  smoothPasses = parseInt(el.value);
+  document.getElementById('vS').textContent = smoothPasses;
+  buildMesh();
+}
+
+function toggleColor() {
+  showCol = !showCol;
+  document.getElementById('btnCol').classList.toggle('on', showCol);
+  buildMesh();
+}
+
+function toggleMinutiae() {
+  showMin = !showMin;
+  document.getElementById('btnMin').classList.toggle('on', showMin);
+  if (minutiaeGroup) minutiaeGroup.visible = showMin;
+}
+
+function toggleWire() {
+  showWire = !showWire;
+  document.getElementById('btnWire').classList.toggle('on', showWire);
+  if (surfaceMesh) { surfaceMesh.material.wireframe = showWire; surfaceMesh.material.needsUpdate = true; }
+}
+
+function autoRotate() {
+  autoRot = !autoRot;
+}
+
+function resetCamera() {
+  orb.phi=1.0; orb.theta=0.4; orb.r=85; orb.px=0; orb.py=0;
+  autoRot = false;
+  updateCamera();
+}
+
+// ── Orbit ─────────────────────────────────────────────────────────────────────
+function updateCamera() {
+  const x = orb.r * Math.sin(orb.phi) * Math.sin(orb.theta) + orb.px;
+  const y = orb.r * Math.cos(orb.phi);
+  const z = orb.r * Math.sin(orb.phi) * Math.cos(orb.theta) + orb.py;
+  camera.position.set(x, y, z);
+  camera.lookAt(orb.px, 0, orb.py);
+}
+
+function attachOrbit(el) {
+  const clamp = v => Math.max(0.08, Math.min(Math.PI - 0.08, v));
+  el.addEventListener('mousedown', e=>{orb.drag=true;orb.prevX=e.clientX;orb.prevY=e.clientY;});
+  window.addEventListener('mousemove', e=>{
+    if(!orb.drag)return;
+    orb.theta -= (e.clientX-orb.prevX)*0.007;
+    orb.phi    = clamp(orb.phi + (e.clientY-orb.prevY)*0.007);
+    orb.prevX=e.clientX;orb.prevY=e.clientY; updateCamera();
+  });
+  window.addEventListener('mouseup', ()=>orb.drag=false);
+  el.addEventListener('wheel', e=>{orb.r=Math.max(18,Math.min(220,orb.r+e.deltaY*0.08));updateCamera();});
+
+  el.addEventListener('touchstart', e=>{
+    e.preventDefault();
+    document.getElementById('orbitHint').style.opacity='0';
+    if(e.touches.length===1){orb.drag=true;orb.prevX=e.touches[0].clientX;orb.prevY=e.touches[0].clientY;}
+    else if(e.touches.length===2){
+      orb.drag=false;
+      orb.pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      orb.twoP={(x:(e.touches[0].clientX+e.touches[1].clientX)/2,y:(e.touches[0].clientY+e.touches[1].clientY)/2)};
+    }
+  },{passive:false});
+
+  el.addEventListener('touchmove', e=>{
+    e.preventDefault();
+    if(e.touches.length===1&&orb.drag){
+      orb.theta -= (e.touches[0].clientX-orb.prevX)*0.007;
+      orb.phi    = clamp(orb.phi+(e.touches[0].clientY-orb.prevY)*0.007);
+      orb.prevX=e.touches[0].clientX;orb.prevY=e.touches[0].clientY; updateCamera();
+    } else if(e.touches.length===2){
+      const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      if(orb.pinch){orb.r=Math.max(18,Math.min(220,orb.r*(orb.pinch/d)));updateCamera();}
+      orb.pinch=d;
+      const mx=(e.touches[0].clientX+e.touches[1].clientX)/2;
+      const my=(e.touches[0].clientY+e.touches[1].clientY)/2;
+      if(orb.twoP){orb.px+=(orb.twoP.x-mx)*0.04;orb.py+=(orb.twoP.y-my)*0.04;updateCamera();}
+      orb.twoP={x:mx,y:my};
+    }
+  },{passive:false});
+  el.addEventListener('touchend',()=>{orb.drag=false;orb.pinch=null;orb.twoP=null;});
+}
+
+// ── Render loop ───────────────────────────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  if (autoRot) { orb.theta += 0.004; updateCamera(); }
+  renderer.render(scene, camera);
+}
+
+// ── Progress helper ───────────────────────────────────────────────────────────
+function prog(msg, pct) {
+  document.getElementById('loadText').textContent = msg;
+  document.getElementById('loadBar').style.width  = pct + '%';
+}
+
+// ── Main ──────────────────────────────────────────────────────────────────────
+async function main() {
+  prog('Initialising renderer…', 15);
+  initThree();
+
+  prog('Fetching height map…', 35);
+  const resp = await fetch(API_URL);
+  apiData = await resp.json();
+  if (apiData.error) { document.getElementById('loadText').textContent = '❌ ' + apiData.error; return; }
+
+  prog('Building surface mesh…', 60);
+  buildMesh();
+
+  prog('Lighting scene…', 85);
+  document.getElementById('titleChip').textContent =
+    LABEL.replace(/_/g,' ') + '  ·  ' + (apiData.stats?.total_minutiae||'?') + ' minutiae';
+
+  await new Promise(r=>setTimeout(r,120));
+  prog('Ready', 100);
+  document.getElementById('loading').style.display = 'none';
+  animate();
+}
+
+main().catch(e => { document.getElementById('loadText').textContent = '❌ ' + e.message; });
+</script>
+</body>
+</html>
